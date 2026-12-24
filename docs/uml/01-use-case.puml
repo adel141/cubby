@@ -1,0 +1,70 @@
+@startuml
+!include _style.puml
+title Use cases
+left to right direction
+actor Guest
+actor Customer
+actor Admin
+actor bKash <<system>>
+actor Nagad <<system>>
+actor "Shop clock" as Clock <<system>>
+Customer -|> Guest
+
+rectangle "Cubby shop" {
+  usecase "Browse and search\nproducts" as Browse
+  usecase "View a product" as View
+  usecase "Manage cart" as Cart
+  usecase "Check out" as Checkout
+  usecase "Price the cart" as Quote
+  usecase "Pay online" as PayUC
+  usecase "Choose cash\non delivery" as Cash
+  usecase "Refund a payment" as Refund
+  usecase "Release unpaid orders" as Expire
+  usecase "Apply a coupon" as Coupon
+  usecase "Track an order" as Track
+  usecase "Cancel an order" as Cancel
+  usecase "Register or sign in" as Auth
+  usecase "See order history" as History
+  usecase "Manage products, pictures,\n3D models and stock" as Products
+  usecase "Move orders along" as Fulfil
+  usecase "See the dashboard" as Stats
+  usecase "Find orders\nand customers" as Find
+  usecase "Change shop settings and\npayment methods" as Settings
+  usecase "Open or close the shop" as Close
+  usecase "Manage coupons" as Coupons
+  usecase "Add or remove staff" as Staff
+  usecase "See the security log" as Log
+  usecase "Prove not a robot" as Robot
+  usecase "Enter a code\nfrom the phone" as Code
+}
+Guest --> Browse
+Guest --> View
+Guest --> Cart
+Guest --> Checkout
+Guest --> Track
+Guest --> Auth
+Customer --> History
+Admin --> Products
+Admin --> Fulfil
+Admin --> Stats
+Admin --> Find
+Admin --> Settings
+Admin --> Coupons
+Admin --> Staff
+Close ..> Settings : <<extend>>
+Admin --> Log
+Checkout ..> Robot : <<include>>
+Robot ..> Auth : <<extend>>
+Code ..> Auth : <<extend>>
+Checkout ..> Quote : <<include>>
+PayUC ..> Checkout : <<extend>>
+Cash ..> Checkout : <<extend>>
+Coupon ..> Quote : <<extend>>
+Cancel ..> Track : <<extend>>
+Refund ..> Cancel : <<extend>>
+Admin --> Refund
+PayUC --> bKash
+PayUC --> Nagad
+Refund --> bKash
+Expire <-- Clock
+@enduml

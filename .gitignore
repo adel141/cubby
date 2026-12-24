@@ -1,0 +1,29 @@
+# Packages and builds
+node_modules/
+client/dist/
+demo/
+out/
+server/bin/
+server/obj/
+server-tests/bin/
+server-tests/obj/
+TestResults/
+*.tsbuildinfo
+
+# The shop's data and secrets: never commit these
+data/
+.env
+.env.*
+!.env.example
+
+# Tools fetched for exporting the diagrams
+docs/uml/plantuml.jar
+
+# Editors and the operating system
+.vs/
+.idea/
+*.user
+*.swp
+.DS_Store
+Thumbs.db
+npm-debug.log*

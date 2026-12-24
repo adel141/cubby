@@ -1,0 +1,58 @@
+@startuml
+!include _style.puml
+title Checkout with bKash or Nagad
+actor Shopper
+participant "React app" as UI
+participant ".NET API" as API
+participant "ShopService" as Shop
+participant "Payment provider\n(bKash or Nagad)" as Pay
+database "Store" as DB
+Shopper -> UI : tick "I am not a robot"
+UI -> API : GET /api/captcha
+API --> UI : puzzles
+UI -> UI : solve the puzzles
+Shopper -> UI : Place order
+UI -> API : POST /api/orders\n(items, address, method, requestKey, captcha)
+API -> Shop : repeated(input)
+alt requestKey seen before
+  Shop --> UI : the existing order
+else new request
+  API -> API : check the captcha, which works once
+  API -> Shop : placeOrder(input, user)
+  group transaction
+    Shop -> DB : read current prices and coupon
+    Shop -> DB : takeStock for each line
+    break not enough stock
+      Shop --> UI : 409, nothing saved
+    end
+    Shop -> DB : createOrder
+  end
+  Shop --> UI : 201 order, awaiting payment\n(cash on delivery: placed, and done)
+end
+UI -> API : POST /api/orders/:token/pay
+API -> Shop : startPayment(token, method)
+Shop -> DB : save an open payment attempt
+Shop -> Pay : start(amount, return address)
+Pay --> Shop : reference and payment page
+Shop --> UI : redirect address
+UI -> Pay : browser goes to the provider's page
+Shopper -> Pay : enters wallet number, code and PIN
+Pay -> API : browser returns to\nGET /api/payments/:token/return
+API -> Shop : paymentReturned(token, query)
+Shop -> Pay : confirm(reference)
+note right of Shop
+  The return address can be forged,
+  so only this answer counts.
+end note
+alt paid, and the amount matches
+  Pay --> Shop : transaction id
+  Shop -> DB : order placed and paid
+else declined or cancelled
+  Pay --> Shop : failed
+  Shop -> DB : attempt failed, order still waits
+else no answer yet
+  Shop -> Shop : settleUnpaid asks again each minute
+end
+API --> UI : redirect to the order page
+UI --> Shopper : confirmation, or pay again
+@enduml

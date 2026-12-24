@@ -1,0 +1,86 @@
+# Milestones
+
+The shop is built in nine milestones. Each one ends in a commit that builds and passes its tests, and is pushed
+before the next one starts. The design is in [UML.md](UML.md) and the rules are in [AGENTS.md](../AGENTS.md).
+
+| | Milestone | Status |
+| --- | --- | --- |
+| 1 | [Groundwork: design, docs, assets and tools](#1-groundwork) | Done |
+| 2 | [Shop rules shared with the demo (`core/`)](#2-shop-rules-shared-with-the-demo) | To do |
+| 3 | [Server: catalogue, prices and orders](#3-server-catalogue-prices-and-orders) | To do |
+| 4 | [Accounts and security](#4-accounts-and-security) | To do |
+| 5 | [Payments with bKash and Nagad](#5-payments-with-bkash-and-nagad) | To do |
+| 6 | [Shop pages](#6-shop-pages) | To do |
+| 7 | [3D views and the lamp](#7-3d-views-and-the-lamp) | To do |
+| 8 | [Admin area](#8-admin-area) | To do |
+| 9 | [One-file demo and release checks](#9-one-file-demo-and-release-checks) | To do |
+
+## 1. Groundwork
+
+- The eight UML diagrams as PlantUML sources in `docs/uml/`, with SVG and PNG exports, and `docs/UML.md`.
+- `README.md`, `AGENTS.md`, `CLAUDE.md`, `CREDITS.md` and this plan.
+- Sample pictures and 3D models in `client/public/`.
+- `package.json` with every command in the agent guide, TypeScript and Vite settings, `.env.example`.
+
+Check: `java -jar plantuml.jar -checkonly 0*.puml` in `docs/uml/` passes.
+
+## 2. Shop rules shared with the demo
+
+`core/`: types, prices, delivery, districts, order states, input checks with zod, the sample products and coupon in
+`seed.json`, and the shop rules in TypeScript for the demo, which has no server. Diagrams 02, 06 and 07.
+
+Check: `npm run typecheck` and `npm test`.
+
+## 3. Server: catalogue, prices and orders
+
+The C# server on .NET 10 with SQLite: `Database` (tables from diagram 03, SQL holes as parameters), `Store`,
+`ShopService` for the catalogue, quotes, cash orders, tracking and cancelling, admin product, order, coupon and
+settings rules, the dashboard and customers. Routes in `ShopApp.cs`, input checks in `Inputs.cs`, samples in
+`Setup.cs`.
+
+Check: `npm run test:server` (ShopTests), including the test that compares prices and districts with `core/`.
+
+## 4. Accounts and security
+
+Sign-in, sessions, slow password hashing a few at a time, two-step codes, staff, and the first admin. Flood
+protection, the robot check, the login guard, security headers with the content policy, forgery and admin checks in
+the order of diagram 08, and the security log.
+
+Check: `npm run test:server` (ApiTests, SecurityTests).
+
+## 5. Payments with bKash and Nagad
+
+`IPaymentProvider` with bKash Tokenized Checkout, Nagad, and the pretend provider for development. Starting a
+payment, the return address that is only a hint, settling one order at a time, `SettleUnpaid` each minute, refunds,
+and "refund due" for Nagad. Diagram 05.
+
+Check: `npm run test:server` (ProviderTests against stand-ins).
+
+## 6. Shop pages
+
+React pages in red and black with the loading page and the lamp switch: home, shop with search and filters,
+product, cart, checkout with the robot check, order tracking and cancelling, the pretend payment page, accounts and
+credits. `ShopApi` with the HTTP adapter.
+
+Check: `npm run typecheck`, `npm test`, and a walk through the shop at 390px and 720px.
+
+## 7. 3D views and the lamp
+
+three.js loaded only when needed: the five landing rooms that the camera walks through, the product viewer, the
+shared renderer for product cards, colour variants, and lamps that switch with dark mode.
+
+Check: the pages work with and without WebGL, and with reduced motion.
+
+## 8. Admin area
+
+Dashboard with real numbers and charts with tables, orders with search and moves, products with pictures and 3D
+models, customers, shop settings, coupons, staff and security.
+
+Check: `npm run typecheck` and a walk through every admin page.
+
+## 9. One-file demo and release checks
+
+The demo adapter that runs `core/` in the browser with sample orders, `npm run build:demo`, `npm run publish`, and the
+full set of checks from the agent guide.
+
+Check: `npm run test:server`, `npm run typecheck`, `npm test`, `npm run build`, `npm run build:demo`.

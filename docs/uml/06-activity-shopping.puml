@@ -1,0 +1,51 @@
+@startuml
+!include _style.puml
+title Shopping activity
+|Shopper|
+start
+:Browse or search;
+:Open a product;
+:Choose colour and quantity;
+|Shop|
+if (In stock?) then (yes)
+  :Add to cart;
+else (no)
+  :Show sold out;
+  stop
+endif
+|Shopper|
+:Review the cart;
+|Shop|
+:Price the cart on the server;
+|Shopper|
+:Enter address and payment method;
+|Shop|
+if (Stock still available?) then (yes)
+  :Reserve stock and create order;
+else (no)
+  :Say which item ran short;
+  |Shopper|
+  :Change the cart;
+  stop
+endif
+|Shopper|
+if (How to pay?) then (cash on delivery)
+else (bKash or Nagad)
+  repeat
+    :Pay on the provider's page;
+    |Shop|
+    :Ask the provider if the money arrived;
+  backward :Offer another try;
+  repeat while (Paid?) is (no) not (yes, or 30 minutes passed)
+  if (Paid?) then (yes)
+  else (no)
+    :Cancel order and return stock;
+    stop
+  endif
+endif
+|Shop|
+:Confirm the order;
+|Shopper|
+:See confirmation and track order;
+stop
+@enduml

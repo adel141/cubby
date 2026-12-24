@@ -1,0 +1,70 @@
+' The look shared by every Cubby diagram: the shop's red and black on white,
+' square corners, flat boxes. Each diagram starts with !include _style.puml.
+skinparam shadowing false
+skinparam roundCorner 0
+skinparam backgroundColor #FFFFFF
+skinparam defaultFontName Arial
+skinparam defaultFontSize 13
+skinparam titleFontSize 20
+skinparam titleFontStyle bold
+skinparam ArrowColor #17171A
+skinparam ArrowThickness 1.2
+skinparam ArrowFontSize 13
+
+skinparam ActorBorderColor #17171A
+skinparam ActorBackgroundColor #F9D5D7
+skinparam UsecaseBorderColor #17171A
+skinparam UsecaseBorderThickness 0.5
+skinparam UsecaseBackgroundColor #F9D5D7
+skinparam RectangleBorderColor #17171A
+skinparam RectangleBackgroundColor #F7F7F8
+
+skinparam ClassBorderColor #17171A
+skinparam ClassBorderThickness 0.5
+skinparam ClassBackgroundColor #F9D5D7
+skinparam ClassHeaderBackgroundColor #F9D5D7
+skinparam EntityBorderColor #17171A
+skinparam EntityBackgroundColor #F9D5D7
+skinparam PackageBorderColor #17171A
+skinparam PackageBackgroundColor #F7F7F8
+skinparam StereotypeCBackgroundColor #FFFFFF
+
+skinparam ComponentBorderColor #17171A
+skinparam ComponentBackgroundColor #F9D5D7
+skinparam InterfaceBorderColor #17171A
+skinparam InterfaceBackgroundColor #F9D5D7
+skinparam NodeBorderColor #17171A
+skinparam NodeBackgroundColor #F7F7F8
+skinparam DatabaseBorderColor #17171A
+skinparam DatabaseBackgroundColor #F9D5D7
+skinparam CloudBorderColor #17171A
+skinparam CloudBackgroundColor #F9D5D7
+skinparam FolderBorderColor #17171A
+skinparam FolderBackgroundColor #F9D5D7
+
+skinparam ParticipantBorderColor #17171A
+skinparam ParticipantBackgroundColor #F9D5D7
+skinparam SequenceLifeLineBorderColor #17171A
+skinparam SequenceGroupBorderColor #17171A
+skinparam SequenceGroupBackgroundColor #F7F7F8
+skinparam SequenceBoxBackgroundColor #F7F7F8
+
+skinparam ActivityBorderColor #17171A
+skinparam ActivityBorderThickness 0.5
+skinparam ActivityBackgroundColor #F9D5D7
+skinparam ActivityDiamondBorderColor #17171A
+skinparam ActivityDiamondBackgroundColor #F9D5D7
+skinparam ActivityStartColor #17171A
+skinparam ActivityEndColor #17171A
+skinparam SwimlaneBorderColor #17171A
+skinparam SwimlaneBorderThickness 1
+
+skinparam StateBorderColor #17171A
+skinparam StateBorderThickness 0.5
+skinparam StateBackgroundColor #F9D5D7
+skinparam StateStartColor #17171A
+skinparam StateEndColor #17171A
+
+skinparam NoteBorderColor #17171A
+skinparam NoteBorderThickness 0.5
+skinparam NoteBackgroundColor #E4E4E7

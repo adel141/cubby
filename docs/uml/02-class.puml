@@ -1,0 +1,227 @@
+@startuml
+!include _style.puml
+title Domain classes and services
+package "Shop (C# on the server; the demo has a copy in TypeScript)" {
+  class ShopService {
+    +Catalogue(query): Product[]
+    +Product(slug): Product
+    +Quote(items, coupon, district): Quote
+    +PaymentMethods(): MethodOption[]
+    +PlaceOrder(input, user): PublicOrder
+    +StartPayment(token, method, context): Task<Redirect>
+    +PaymentReturned(token, query): Task<PublicOrder>
+    +CheckPayment(token): Task<PublicOrder>
+    +SettleUnpaid(): Task
+    +OrderByToken(token): PublicOrder
+    +MyOrders(user): PublicOrder[]
+    +CancelByCustomer(token): Task<PublicOrder>
+    +SaveProduct(user, input): Product
+    +MoveOrder(user, id, status): Task<PublicOrder>
+    +MarkRefunded(user, id): PublicOrder
+    +Settings(): ShopSettings
+    +AllOrders(user, query): OrderPage
+    +Dashboard(user, days): Dashboard
+    +SaveSettings(user, settings): ShopSettings
+    +Coupons(user): CouponUse[]
+    +SaveCoupon(user, coupon): void
+    +DeleteCoupon(user, code): void
+    +Customers(user): Customer[]
+  }
+  class Store {
+    +Products(): Product[]
+    +SaveProduct(product): Product
+    +TakeStock(variantId, qty): bool
+    +ReturnStock(variantId, qty): void
+    +CreateOrder(order): Order
+    +UpdateOrder(order): void
+    +UnsettledOrders(): id[]
+    +Settings(): ShopSettings
+    +SaveSettings(settings): void
+    +Transaction(work): T
+  }
+  interface IPaymentProvider {
+    +Test: bool
+    +Start(request): Task<Started>
+    +Confirm(reference, hint): Task<PaymentResult>
+    +Refund(reference, transactionId, cents): Task<RefundOutcome>
+  }
+  class Product {
+    +Id: long
+    +Slug: string
+    +Name: string
+    +Category: Category
+    +PriceCents: long
+    +Active: bool
+    +Model: string or null
+  }
+  class Variant {
+    +Id: long
+    +Name: string
+    +Color: string
+    +Images: string[]
+    +Stock: long
+  }
+  class CartItem {
+    +VariantId: long
+    +Qty: long
+  }
+  class Quote {
+    +SubtotalCents: long
+    +DiscountCents: long
+    +ShippingCents: long
+    +TotalCents: long
+    +Problems: string[]
+  }
+  class ShopSettings {
+    +Name: string
+    +Open: bool
+    +Notice: string
+    +Phone: string
+    +Email: string
+    +InsideDhakaCents: long
+    +OutsideDhakaCents: long
+    +FreeFromCents: long
+    +MaxQtyPerLine: long
+    +LowStockFrom: long
+    +PaymentMethods: PaymentMethod[]
+  }
+  class Dashboard {
+    +SalesCents: long
+    +Orders: int
+    +Days: DaySales[]
+    +BestSellers: BestSeller[]
+    +ToSend: int
+    +RefundsDue: int
+    +LowStock: LowStock[]
+  }
+  class Coupon {
+    +Code: string
+    +PercentOff: long
+    +MinSubtotalCents: long
+  }
+  class User {
+    +Id: long
+    +Email: string
+    +Name: string
+    +Role: Role
+  }
+  class Order {
+    +Number: string
+    +Token: string
+    +Status: OrderStatus
+    +PaymentMethod: PaymentMethod
+    +PaymentStatus: PaymentStatus
+    +Address: Address
+    +TotalCents: long
+  }
+  class OrderLine {
+    +Name: string
+    +VariantName: string
+    +UnitCents: long
+    +Qty: long
+  }
+  class PaymentAttempt {
+    +Id: string
+    +Method: PaymentMethod
+    +Reference: string
+    +TransactionId: string
+    +AmountCents: long
+    +Status: AttemptStatus
+  }
+  class OrderEvent {
+    +Status: OrderStatus
+    +At: string
+  }
+  enum OrderStatus {
+    awaiting_payment
+    placed
+    packed
+    shipped
+    delivered
+    cancelled
+  }
+  enum PaymentStatus {
+    unpaid
+    paid
+    refunded
+  }
+  enum AttemptStatus {
+    open
+    paid
+    failed
+    refund_due
+    refunded
+  }
+}
+class Database {
+  +All(sql): Row[]
+  +Run(sql): long
+  +Transaction(work): T
+}
+package "Accounts and security (server only)" {
+  class AccountService {
+    +CreateUser(name, email, password, role): User
+    +SignIn(input, ip): SignedIn
+    +UserForSession(token): User
+    +ChangePassword(user, current, next): void
+    +Staff(): StaffMember[]
+    +AddStaff(by, input, ip): Task<StaffMember>
+    +RemoveStaff(by, id): StaffMember
+    +OfferTwoStep(user): TwoStepOffer
+    +ConfirmTwoStep(user, code): void
+  }
+  class Passwords {
+    +Hash(password): string
+    +Matches(password, stored): bool
+  }
+  class LoginGuard {
+    +Check(ip, email): void
+    +Fail(ip, email): void
+    +NeedsCaptcha(ip, email): bool
+  }
+  class Captcha {
+    +Ask(purpose, ip): Challenge
+    +Check(answer, purpose, ip): void
+  }
+  class FloodProtection {
+    +Block(request): void
+    +Configure(limits): void
+  }
+  class SecurityLog {
+    +Add(kind, email, ip, detail): void
+    +Latest(): SecurityEvent[]
+  }
+}
+class BkashProvider <<server>>
+class NagadProvider <<server>>
+class TestProvider <<trying out>>
+Store --> Database
+AccountService --> Database
+SecurityLog --> Database
+AccountService --> Passwords
+AccountService --> LoginGuard
+AccountService --> SecurityLog
+LoginGuard --> SecurityLog
+FloodProtection --> SecurityLog
+AccountService ..> User : creates
+IPaymentProvider <|.. BkashProvider
+IPaymentProvider <|.. NagadProvider
+IPaymentProvider <|.. TestProvider
+ShopService --> Store
+ShopService --> "0..2" IPaymentProvider
+ShopService ..> Quote : creates
+ShopService ..> Dashboard : creates
+Store ..> ShopSettings : keeps
+Quote ..> ShopSettings : priced by
+ShopService ..> CartItem : prices
+Product "1" *-- "1..*" Variant
+CartItem "0..*" --> "1" Variant
+Quote "0..*" --> "0..1" Coupon
+User "0..1" -- "0..*" Order : places
+Order "1" *-- "1..*" OrderLine
+Order "1" *-- "1..*" OrderEvent
+Order "1" *-- "0..*" PaymentAttempt
+PaymentAttempt --> AttemptStatus
+Order --> OrderStatus
+Order --> PaymentStatus
+@enduml

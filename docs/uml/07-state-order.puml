@@ -1,0 +1,21 @@
+@startuml
+!include _style.puml
+title Order states
+[*] --> awaiting_payment : checkout with\nbKash or Nagad
+[*] --> placed : checkout with cash
+awaiting_payment --> awaiting_payment : payment fails,\nshopper tries again
+awaiting_payment --> placed : provider confirms payment,\nor shopper switches to cash
+awaiting_payment --> cancelled : unpaid for 30 minutes,\nor cancelled
+placed --> packed : admin packs
+packed --> shipped : admin ships
+shipped --> delivered : admin confirms /\ncash marked paid
+placed --> cancelled : customer or admin cancels
+packed --> cancelled : admin cancels
+delivered --> [*]
+cancelled --> [*]
+note right of cancelled
+  On entry: return stock and refund.
+  bKash refunds itself. Nagad refunds
+  are done by staff, then marked here.
+end note
+@enduml

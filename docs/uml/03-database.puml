@@ -1,0 +1,137 @@
+@startuml
+!include _style.puml
+title Database (SQLite)
+hide circle
+hide methods
+entity products {
+  * id : INTEGER <<PK>>
+  --
+  * slug : TEXT <<unique>>
+  * name : TEXT
+  * category : TEXT
+  * description : TEXT
+  * details : TEXT (JSON)
+  * price_cents : INTEGER
+  * featured : INTEGER
+  * active : INTEGER
+  model : TEXT (3D file)
+}
+entity variants {
+  * id : INTEGER <<PK>>
+  --
+  * product_id : INTEGER <<FK>>
+  * name : TEXT
+  * color : TEXT
+  * images : TEXT (JSON)
+  * stock : INTEGER (>= 0)
+}
+entity users {
+  * id : INTEGER <<PK>>
+  --
+  * email : TEXT <<unique>>
+  * name : TEXT
+  * role : TEXT
+  * password_hash : TEXT
+  two_step_secret : TEXT
+  * two_step_used : INTEGER
+}
+entity sessions {
+  * token_hash : TEXT <<PK>>
+  --
+  * user_id : INTEGER <<FK>>
+  * expires_at : INTEGER
+}
+entity shop_settings {
+  * id : INTEGER <<PK>> (always 1)
+  --
+  * value : TEXT (JSON)
+}
+entity coupons {
+  * code : TEXT <<PK>>
+  --
+  * percent_off : INTEGER
+  * min_subtotal_cents : INTEGER
+}
+entity orders {
+  * id : INTEGER <<PK>>
+  --
+  * number : TEXT <<unique>>
+  * token : TEXT <<unique>>
+  * request_key : TEXT <<unique>>
+  user_id : INTEGER <<FK>>
+  * email : TEXT
+  * address : TEXT (JSON)
+  * subtotal_cents : INTEGER
+  * discount_cents : INTEGER
+  * shipping_cents : INTEGER
+  * total_cents : INTEGER
+  coupon_code : TEXT
+  * payment_method : TEXT
+  * payment_status : TEXT
+  * status : TEXT
+  * created_at : TEXT
+}
+entity payments {
+  * id : TEXT <<PK>>
+  --
+  * order_id : INTEGER <<FK>>
+  * method : TEXT
+  reference : TEXT
+  transaction_id : TEXT
+  * amount_cents : INTEGER
+  * status : TEXT
+  * created_at : TEXT
+}
+entity provider_tokens {
+  * name : TEXT <<PK>>
+  --
+  * value : TEXT
+  * expires_at : INTEGER
+}
+entity security_events {
+  * id : INTEGER <<PK>>
+  --
+  * at : TEXT
+  * kind : TEXT
+  email : TEXT
+  ip : TEXT
+  detail : TEXT
+}
+entity order_lines {
+  * id : INTEGER <<PK>>
+  --
+  * order_id : INTEGER <<FK>>
+  * variant_id : INTEGER
+  * product_slug : TEXT
+  * name : TEXT
+  * variant_name : TEXT
+  * unit_cents : INTEGER
+  * qty : INTEGER
+}
+entity order_events {
+  * id : INTEGER <<PK>>
+  --
+  * order_id : INTEGER <<FK>>
+  * status : TEXT
+  * at : TEXT
+}
+products ||--|{ variants
+users ||--o{ sessions
+users |o--o{ orders
+orders ||--|{ order_lines
+orders ||--|{ order_events
+orders ||--o{ payments
+note bottom of provider_tokens
+  Keeps the bKash sign-in, as bKash
+  limits how often a shop may ask.
+end note
+note bottom of shop_settings
+  One row with everything on the
+  Shop settings page.
+end note
+note bottom of order_lines
+  Name and price are copied at purchase,
+  so later product edits never change
+  an old order.
+end note
+@enduml

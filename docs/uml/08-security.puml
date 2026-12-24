@@ -1,0 +1,49 @@
+@startuml
+!include _style.puml
+title How the server checks each request
+start
+:Request arrives;
+if (Address shut out for flooding?) then (yes)
+  :429, and close the connection;
+  stop
+endif
+if (Over a limit for its address?) then (yes)
+  :429, say when to try again;
+  if (Refused 300 times in a minute?) then (yes)
+    :Shut the address out for ten minutes\nand write it in the security log;
+  endif
+  stop
+endif
+if (Changes something?) then (yes)
+  if (Sent by this shop's own pages?) then (yes)
+  else (no)
+    :403 or 415;
+    stop
+  endif
+endif
+if (Staff address?) then (yes)
+  if (Signed in as staff?) then (yes)
+  else (no)
+    :401 or 403;
+    stop
+  endif
+endif
+:Check every field;
+if (New account, new order, or\nsign-in after 3 wrong passwords?) then (yes)
+  if (Captcha passes?) then (yes)
+    :Use the captcha up;
+  else (no)
+    :400, show "I am not a robot";
+    stop
+  endif
+endif
+if (Sign-in?) then (yes)
+  :Check the password slowly,\nand the phone code if it is on;
+endif
+:Run the shop rule;
+if (Staff changed something?) then (yes)
+  :Write it in the security log;
+endif
+:Answer with security headers;
+stop
+@enduml

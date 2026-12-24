@@ -1,0 +1,55 @@
+@startuml
+!include _style.puml
+title Components
+node "Browser" {
+  component "React app\n(client/)" as Client
+  component "3D views\n(client/src/three/)" as Three
+  interface "ShopApi" as Api
+  component "HTTP adapter" as Http
+  component "Demo adapter" as Demo
+  component "Shop rules for the demo\n(core/)" as Core
+  database "localStorage\n(cart)" as LS
+}
+cloud "Cloudflare or another\nshield (recommended)" as Shield
+node ".NET server (server/)" {
+  component "FloodProtection:\nlimits and blocks" as Flood
+  component "Headers and\nforgery checks" as Headers
+  component "Routes\n(ShopApp.cs)" as Routes
+  component "Captcha" as Cap
+  component "AccountService" as Auth
+  component "ShopService" as Shop
+  component "Store" as Sql
+  component "BkashProvider" as Bk
+  component "NagadProvider" as Ng
+  component "Uploads: pictures,\n3D models" as Img
+}
+database "SQLite file" as DB
+folder "Uploads folder" as Files
+cloud "bKash" as BkApi
+cloud "Nagad" as NgApi
+cloud "Cloudflare Turnstile\n(optional)" as Turn
+Client --> LS
+Client --> Three
+Client --> Api
+Http -up- Api
+Demo -up- Api
+Demo --> Core
+Http --> Shield : JSON over HTTPS
+Shield --> Flood
+Flood --> Headers
+Headers --> Routes
+Routes --> Cap
+Routes --> Auth
+Routes --> Shop
+Routes --> Img
+Cap ..> Turn : HTTPS, when keys are set
+Shop --> Sql
+Shop --> Bk : IPaymentProvider
+Shop --> Ng : IPaymentProvider
+Bk --> BkApi : HTTPS
+Ng --> NgApi : HTTPS, signed
+Img --> Files
+Auth --> DB
+Bk --> DB : saved sign-in
+Sql --> DB
+@enduml
