@@ -16,13 +16,13 @@ import { priceCart } from '../core/pricing';
 import { toPublic } from '../core/publicOrder';
 import {
   cartItems,
-  catalogueSchema,
-  couponSchema,
-  orderQuerySchema,
-  orderSchema,
+  catalogueInput,
+  couponInput,
+  orderInput,
+  orderQueryInput,
   phone,
-  productSchema,
-  settingsSchema,
+  productInput,
+  settingsInput,
   type OrderInput,
 } from '../core/schemas';
 import { SEED_COUPONS, SEED_PRODUCTS } from '../core/seed';
@@ -73,8 +73,8 @@ function setup(providers?: Providers) {
   return { store, shop, test, product, colour, item };
 }
 
-const orderInput = (items: CartItem[], changes: Partial<Record<keyof OrderInput, unknown>> = {}): OrderInput =>
-  orderSchema.parse({
+const newOrder = (items: CartItem[], changes: Partial<Record<keyof OrderInput, unknown>> = {}): OrderInput =>
+  orderInput.parse({
     items,
     coupon: null,
     email: 'Shopper@Example.com',
@@ -201,7 +201,7 @@ describe('quotes', () => {
 describe('placing orders', () => {
   it('places a cash order at once, holds the stock and copies names and prices', () => {
     const { shop, colour, item } = setup();
-    const order = shop.placeOrder(orderInput([item('summit-watch', 'Gold', 2)]), null);
+    const order = shop.placeOrder(newOrder([item('summit-watch', 'Gold', 2)]), null);
     expect(order).toMatchObject({
       number: 'CB-1001',
       status: 'placed',
@@ -220,14 +220,14 @@ describe('placing orders', () => {
 
   it('keeps an online order waiting for its payment', () => {
     const { shop, item } = setup();
-    const order = shop.placeOrder(orderInput([item('barn-light', 'Copper')], { paymentMethod: 'bkash' }), null);
+    const order = shop.placeOrder(newOrder([item('barn-light', 'Copper')], { paymentMethod: 'bkash' }), null);
     expect(order.status).toBe('awaiting_payment');
     expect(order.paymentMethod).toBe('bkash');
   });
 
   it('places one order for a doubled request', () => {
     const { shop, colour, item } = setup();
-    const input = orderInput([item('lounge-chair', 'Mango')]);
+    const input = newOrder([item('lounge-chair', 'Mango')]);
     const first = shop.placeOrder(input, null);
     const second = shop.placeOrder(input, null);
     expect(second.token).toBe(first.token);
@@ -238,7 +238,7 @@ describe('placing orders', () => {
   it('refuses a cart with problems and holds nothing', async () => {
     const { shop, colour, item } = setup();
     await fails(
-      () => shop.placeOrder(orderInput([item('silk-pouf', 'Plum'), item('glide-runner', 'Street')]), null),
+      () => shop.placeOrder(newOrder([item('silk-pouf', 'Plum'), item('glide-runner', 'Street')]), null),
       409,
       'Glide runner in Street is sold out.',
     );
@@ -249,10 +249,10 @@ describe('placing orders', () => {
     const { shop, store, item } = setup();
     store.saveSettings({ ...store.settings(), paymentMethods: ['cash_on_delivery'] });
     const message = 'That way to pay is not available. Choose another.';
-    await fails(() => shop.placeOrder(orderInput([item('barn-light', 'Copper')], { paymentMethod: 'bkash' }), null), 400, message);
+    await fails(() => shop.placeOrder(newOrder([item('barn-light', 'Copper')], { paymentMethod: 'bkash' }), null), 400, message);
     const offline = setup({});
     await fails(
-      () => offline.shop.placeOrder(orderInput([offline.item('barn-light', 'Copper')], { paymentMethod: 'nagad' }), null),
+      () => offline.shop.placeOrder(newOrder([offline.item('barn-light', 'Copper')], { paymentMethod: 'nagad' }), null),
       400,
       message,
     );
@@ -261,22 +261,22 @@ describe('placing orders', () => {
 
   it('shows orders without the request key, the user id or the payment attempts', () => {
     const { shop, store, item } = setup();
-    const placed = shop.placeOrder(orderInput([item('aviator-glasses', 'Black')]), shopper);
+    const placed = shop.placeOrder(newOrder([item('aviator-glasses', 'Black')]), shopper);
     for (const field of ['requestKey', 'userId', 'payments']) expect(placed).not.toHaveProperty(field);
     expect(toPublic(store.orderById(placed.id)!)).toEqual(placed);
   });
 
   it("lists a signed-in shopper's own orders only", async () => {
     const { shop, item } = setup();
-    const mine = shop.placeOrder(orderInput([item('potted-plant', 'Clay')]), shopper);
-    shop.placeOrder(orderInput([item('potted-plant', 'Clay')]), null);
+    const mine = shop.placeOrder(newOrder([item('potted-plant', 'Clay')]), shopper);
+    shop.placeOrder(newOrder([item('potted-plant', 'Clay')]), null);
     expect(shop.myOrders(shopper).map((o) => o.number)).toEqual([mine.number]);
     await fails(() => shop.myOrders(null), 401, 'Sign in to see your orders.');
   });
 
   it('keeps the names and prices of an order when the product changes later', () => {
     const { shop, product, item } = setup();
-    const order = shop.placeOrder(orderInput([item('orbit-speaker', 'Black')]), null);
+    const order = shop.placeOrder(newOrder([item('orbit-speaker', 'Black')]), null);
     const speaker = product('orbit-speaker');
     shop.saveProduct(admin, { ...speaker, name: 'Orbit speaker 2', priceCents: 999900 });
     expect(shop.orderByToken(order.token).lines[0]).toMatchObject({ name: 'Orbit speaker', unitCents: 745000 });
@@ -286,7 +286,7 @@ describe('placing orders', () => {
 describe('payments', () => {
   const placeOnline = (method: 'bkash' | 'nagad' = 'bkash', providers?: Providers) => {
     const kit = setup(providers);
-    const order = kit.shop.placeOrder(orderInput([kit.item('glass-lamp', 'Umber')], { paymentMethod: method }), null);
+    const order = kit.shop.placeOrder(newOrder([kit.item('glass-lamp', 'Umber')], { paymentMethod: method }), null);
     return { ...kit, order };
   };
 
@@ -396,7 +396,7 @@ describe('payments', () => {
     expect(cancelled.refundsDue).toEqual([{ method: 'nagad', transactionId: 'NG77', amountCents: order.totalCents }]);
     expect(provider.refunds).toEqual([{ reference: 'ref-CB1001N1', transactionId: 'NG77', cents: order.totalCents }]);
     expect(shop.dashboard(admin, 7).refundsDue).toBe(1);
-    expect(shop.allOrders(admin, orderQuerySchema.parse({ show: 'refunds' })).total).toBe(1);
+    expect(shop.allOrders(admin, orderQueryInput.parse({ show: 'refunds' })).total).toBe(1);
     const marked = shop.markRefunded(admin, order.id);
     expect(marked).toMatchObject({ paymentStatus: 'refunded', refundsDue: [] });
   });
@@ -483,7 +483,7 @@ describe('order states', () => {
 
   it('moves a cash order to delivered, which marks it paid', async () => {
     const { shop, item } = setup();
-    const order = shop.placeOrder(orderInput([item('silk-pouf', 'Plum')]), null);
+    const order = shop.placeOrder(newOrder([item('silk-pouf', 'Plum')]), null);
     for (const status of ['packed', 'shipped', 'delivered'] as const) await shop.moveOrder(admin, order.id, status);
     const delivered = shop.orderByToken(order.token);
     expect(delivered).toMatchObject({ status: 'delivered', paymentStatus: 'paid' });
@@ -492,16 +492,16 @@ describe('order states', () => {
 
   it('refuses moves that diagram 07 does not have', async () => {
     const { shop, item } = setup();
-    const waiting = shop.placeOrder(orderInput([item('silk-pouf', 'Plum')], { paymentMethod: 'bkash' }), null);
+    const waiting = shop.placeOrder(newOrder([item('silk-pouf', 'Plum')], { paymentMethod: 'bkash' }), null);
     await fails(() => shop.moveOrder(admin, waiting.id, 'packed'), 409, 'An order that is awaiting payment cannot become packed.');
-    const placed = shop.placeOrder(orderInput([item('silk-pouf', 'Plum')]), null);
+    const placed = shop.placeOrder(newOrder([item('silk-pouf', 'Plum')]), null);
     await shop.moveOrder(admin, placed.id, 'packed');
     await fails(() => shop.cancelByCustomer(placed.token), 409, 'This order is already packed, so it can no longer be cancelled here.');
   });
 
   it('returns the stock and sends the money back when staff cancel a paid order', async () => {
     const { shop, colour, item } = setup();
-    const order = shop.placeOrder(orderInput([item('summit-watch', 'Red', 2)], { paymentMethod: 'bkash' }), null);
+    const order = shop.placeOrder(newOrder([item('summit-watch', 'Red', 2)], { paymentMethod: 'bkash' }), null);
     await shop.startPayment(order.token, 'bkash', context);
     await shop.finishTestPayment(order.token, true);
     await shop.moveOrder(admin, order.id, 'packed');
@@ -533,9 +533,9 @@ describe('staff', () => {
 
   it('counts coupon use by orders that were not cancelled', async () => {
     const { shop, item } = setup();
-    const kept = shop.placeOrder(orderInput([item('glass-lamp', 'Umber')], { coupon: 'box10' }), null);
+    const kept = shop.placeOrder(newOrder([item('glass-lamp', 'Umber')], { coupon: 'box10' }), null);
     expect(kept.couponCode).toBe('BOX10');
-    const dropped = shop.placeOrder(orderInput([item('glass-lamp', 'Umber')], { coupon: 'BOX10' }), null);
+    const dropped = shop.placeOrder(newOrder([item('glass-lamp', 'Umber')], { coupon: 'BOX10' }), null);
     await shop.cancelByCustomer(dropped.token);
     shop.saveCoupon(admin, { code: 'EID20', percentOff: 20, minSubtotalCents: 0 });
     expect(shop.coupons(admin)).toEqual([
@@ -549,7 +549,7 @@ describe('staff', () => {
   it('saves products and refuses clashes and stale colours', async () => {
     const { shop, product } = setup();
     const added = shop.saveProduct(admin, {
-      ...productSchema.parse({
+      ...productInput.parse({
         slug: 'jute-basket',
         name: 'Jute basket',
         category: 'home',
@@ -573,14 +573,14 @@ describe('staff', () => {
 
   it('finds orders by number, phone, name or product, a page at a time', () => {
     const { shop, item } = setup();
-    for (let n = 0; n < 26; n++) shop.placeOrder(orderInput([item('garden-teacup', 'Ivory')]), null);
+    for (let n = 0; n < 26; n++) shop.placeOrder(newOrder([item('garden-teacup', 'Ivory')]), null);
     shop.placeOrder(
-      orderInput([item('barn-light', 'Copper')], {
+      newOrder([item('barn-light', 'Copper')], {
         address: { name: 'Karim Mia', phone: '01811 222333', line1: 'Flat 2B', area: 'Agrabad', district: 'Chattogram' },
       }),
       null,
     );
-    const find = (query: object) => shop.allOrders(admin, orderQuerySchema.parse(query));
+    const find = (query: object) => shop.allOrders(admin, orderQueryInput.parse(query));
     expect(find({}).orders).toHaveLength(25);
     expect(find({ page: 2 }).orders).toHaveLength(2);
     expect(find({}).total).toBe(27);
@@ -596,11 +596,11 @@ describe('staff', () => {
     const { shop, item } = setup();
     const at = (iso: string) => vi.setSystemTime(new Date(iso));
     at('2026-01-31T17:00:00Z');
-    const lateEvening = shop.placeOrder(orderInput([item('garden-teacup', 'Ivory')]), null);
+    const lateEvening = shop.placeOrder(newOrder([item('garden-teacup', 'Ivory')]), null);
     at('2026-01-31T19:00:00Z');
-    const afterMidnight = shop.placeOrder(orderInput([item('silk-pouf', 'Plum')]), null);
-    shop.placeOrder(orderInput([item('barn-light', 'Copper')], { paymentMethod: 'bkash' }), null);
-    const cancelled = shop.placeOrder(orderInput([item('trail-bottle', 'Lime')]), null);
+    const afterMidnight = shop.placeOrder(newOrder([item('silk-pouf', 'Plum')]), null);
+    shop.placeOrder(newOrder([item('barn-light', 'Copper')], { paymentMethod: 'bkash' }), null);
+    const cancelled = shop.placeOrder(newOrder([item('trail-bottle', 'Lime')]), null);
     await shop.cancelByCustomer(cancelled.token);
     at('2026-02-01T10:00:00Z');
     const board = shop.dashboard(admin, 7);
@@ -640,9 +640,9 @@ describe('staff', () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date('2026-02-01T10:00:00Z'));
     const { shop, item } = setup();
-    shop.placeOrder(orderInput([item('silk-pouf', 'Plum')], { email: 'other@example.com' }), shopper);
+    shop.placeOrder(newOrder([item('silk-pouf', 'Plum')], { email: 'other@example.com' }), shopper);
     vi.setSystemTime(new Date('2026-02-02T10:00:00Z'));
-    shop.placeOrder(orderInput([item('silk-pouf', 'Plum')], { email: 'guest@example.com' }), null);
+    shop.placeOrder(newOrder([item('silk-pouf', 'Plum')], { email: 'guest@example.com' }), null);
     const quiet: User = { id: 3, email: 'quiet@example.com', name: 'Quiet Person', role: 'customer' };
     const customers = shop.customers(admin, [shopper, quiet]);
     expect(customers.map((c) => [c.email, c.hasAccount, c.orders])).toEqual([
@@ -656,7 +656,7 @@ describe('staff', () => {
 });
 
 describe('catalogue', () => {
-  const list = (shop: ShopService, query: object) => shop.catalogue(catalogueSchema.parse(query)).map((p) => p.slug);
+  const list = (shop: ShopService, query: object) => shop.catalogue(catalogueInput.parse(query)).map((p) => p.slug);
 
   it('shows featured products first', () => {
     const { shop } = setup();
@@ -709,7 +709,7 @@ describe('input checks', () => {
   });
 
   it('checks an order with messages for shoppers', () => {
-    const result = orderSchema.safeParse({
+    const result = orderInput.safeParse({
       items: [],
       email: 'not-an-email',
       address: { name: '', phone: '01712345678', line1: 'x', area: 'y', district: 'Atlantis' },
@@ -726,29 +726,29 @@ describe('input checks', () => {
         'Choose how to pay.',
       ]),
     );
-    expect(orderInput([{ variantId: 1, qty: 1 }], { coupon: ' box10 ' }).coupon).toBe('BOX10');
-    expect(orderInput([{ variantId: 1, qty: 1 }], { coupon: '' }).coupon).toBeNull();
+    expect(newOrder([{ variantId: 1, qty: 1 }], { coupon: ' box10 ' }).coupon).toBe('BOX10');
+    expect(newOrder([{ variantId: 1, qty: 1 }], { coupon: '' }).coupon).toBeNull();
   });
 
   it('checks settings and coupons', () => {
-    expect(settingsSchema.safeParse({ ...DEFAULT_SETTINGS, insideDhakaCents: -1 }).error?.issues[0].message).toBe(
+    expect(settingsInput.safeParse({ ...DEFAULT_SETTINGS, insideDhakaCents: -1 }).error?.issues[0].message).toBe(
       'Delivery amounts must be between ৳0 and ৳1,00,000.',
     );
-    expect(settingsSchema.safeParse({ ...DEFAULT_SETTINGS, paymentMethods: [] }).error?.issues[0].message).toBe(
+    expect(settingsInput.safeParse({ ...DEFAULT_SETTINGS, paymentMethods: [] }).error?.issues[0].message).toBe(
       'Keep at least one way to pay.',
     );
-    expect(settingsSchema.parse(DEFAULT_SETTINGS)).toEqual(DEFAULT_SETTINGS);
-    expect(couponSchema.parse({ code: 'eid20', percentOff: 20, minSubtotalCents: 0 }).code).toBe('EID20');
-    expect(couponSchema.safeParse({ code: 'E!', percentOff: 20, minSubtotalCents: 0 }).error?.issues[0].message).toBe(
+    expect(settingsInput.parse(DEFAULT_SETTINGS)).toEqual(DEFAULT_SETTINGS);
+    expect(couponInput.parse({ code: 'eid20', percentOff: 20, minSubtotalCents: 0 }).code).toBe('EID20');
+    expect(couponInput.safeParse({ code: 'E!', percentOff: 20, minSubtotalCents: 0 }).error?.issues[0].message).toBe(
       'A code has 3 to 20 letters and numbers.',
     );
-    expect(couponSchema.safeParse({ code: 'EID', percentOff: 101, minSubtotalCents: 0 }).error?.issues[0].message).toBe(
+    expect(couponInput.safeParse({ code: 'EID', percentOff: 101, minSubtotalCents: 0 }).error?.issues[0].message).toBe(
       'The discount must be between 1 and 100.',
     );
   });
 
   it('accepts every sample product', () => {
-    for (const product of SEED_PRODUCTS) expect(productSchema.safeParse(product).success).toBe(true);
+    for (const product of SEED_PRODUCTS) expect(productInput.safeParse(product).success).toBe(true);
   });
 });
 

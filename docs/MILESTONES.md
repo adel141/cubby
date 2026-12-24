@@ -7,7 +7,7 @@ before the next one starts. The design is in [UML.md](UML.md).
 | --- | --- | --- |
 | 1 | [Groundwork: design, docs, assets and tools](#1-groundwork) | Done |
 | 2 | [Shop rules shared with the demo (`core/`)](#2-shop-rules-shared-with-the-demo) | Done |
-| 3 | [Server: catalogue, prices and orders](#3-server-catalogue-prices-and-orders) | To do |
+| 3 | [Server: catalogue, prices and orders](#3-server-catalogue-prices-and-orders) | Done |
 | 4 | [Accounts and security](#4-accounts-and-security) | To do |
 | 5 | [Payments with bKash and Nagad](#5-payments-with-bkash-and-nagad) | To do |
 | 6 | [Shop pages](#6-shop-pages) | To do |

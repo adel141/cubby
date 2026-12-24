@@ -13,5 +13,4 @@ rmSync(new URL('../out', import.meta.url), { recursive: true, force: true });
 run(process.execPath, [vite, 'build']);
 run('dotnet', ['publish', 'server', '-c', 'Release', '-o', 'out']);
 cpSync(new URL('../client/dist', import.meta.url), new URL('../out/client', import.meta.url), { recursive: true });
-cpSync(new URL('../core/seed.json', import.meta.url), new URL('../out/seed.json', import.meta.url));
 console.log('\nReady in out/. On the server, run: dotnet out/Cubby.dll');

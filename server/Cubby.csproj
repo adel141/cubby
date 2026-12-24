@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AssemblyName>Cubby</AssemblyName>
+    <RootNamespace>Cubby</RootNamespace>
+    <!-- Money and dates are formatted by the shop itself, so the server needs no culture data. -->
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Data.Sqlite" Version="10.0.16" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- The sample products and coupon, shared with the demo. -->
+    <EmbeddedResource Include="..\core\seed.json" LogicalName="seed.json" />
+    <!-- Server tests compare the prices and districts with these. -->
+    <InternalsVisibleTo Include="Cubby.Tests" />
+  </ItemGroup>
+
+</Project>
