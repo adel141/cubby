@@ -9,6 +9,8 @@
     <!-- Money and dates are formatted by the shop itself, so the server needs no culture data. -->
     <InvariantGlobalization>true</InvariantGlobalization>
     <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    <!-- dotnet run starts the server in the repository folder, where .env and data/ are, not in server/. -->
+    <RunWorkingDirectory>$(MSBuildProjectDirectory)\..</RunWorkingDirectory>
   </PropertyGroup>
 
   <ItemGroup>

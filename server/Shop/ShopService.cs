@@ -395,7 +395,7 @@ public sealed class ShopService(
     }
 
     /// <summary>Every admin rule starts here. /api/admin checks it once more before reading any input.</summary>
-    private static void RequireAdmin(User? user)
+    public static void RequireAdmin(User? user)
     {
         if (user is null) throw new ShopException(401, "Sign in first.");
         if (user.Role != Role.Admin) throw new ShopException(403, "Only shop staff can do that.");

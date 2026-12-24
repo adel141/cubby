@@ -123,6 +123,34 @@ public static partial class Inputs
 
     public static long? Id(JsonElement? value) => value is null ? null : Int(value, Unreadable, 1, MaxSafeInteger);
 
+    /// <summary>A password being chosen. Passwords are never trimmed.</summary>
+    public static string NewPassword(JsonElement? value)
+    {
+        var password = String(value) ?? "";
+        if (password.Length < 10) throw Bad("Use at least 10 characters for the password.");
+        if (password.Length > 200) throw Bad("Use at most 200 characters for the password.");
+        return password;
+    }
+
+    /// <summary>A password being checked.</summary>
+    public static string Password(JsonElement? value, string missing)
+    {
+        var password = String(value) ?? "";
+        if (password.Length == 0) throw Bad(missing);
+        if (password.Length > 200) throw Bad("Use at most 200 characters for the password.");
+        return password;
+    }
+
+    /// <summary>The six digits from an authenticator app. Spaces are dropped.</summary>
+    public static string Code(JsonElement? value)
+    {
+        var code = (String(value) ?? "").Replace(" ", "", StringComparison.Ordinal);
+        return CodeDigits().IsMatch(code) ? code : throw Bad("Enter the 6-digit code from the app.");
+    }
+
+    /// <summary>The robot check's answer, or null when there is none. Captcha decides whether it is right.</summary>
+    public static string? CaptchaAnswer(JsonElement? value) => String(value) is { Length: > 0 and <= 4096 } answer ? answer : null;
+
     public static string[] List(JsonElement? value, int max, string tooMany, Func<JsonElement?, string> each)
     {
         if (value is null) return [];
@@ -163,6 +191,9 @@ public static partial class Inputs
 
     [GeneratedRegex(@"^[A-Z0-9]{3,20}\z")]
     internal static partial Regex CodePattern();
+
+    [GeneratedRegex(@"^[0-9]{6}\z")]
+    private static partial Regex CodeDigits();
 }
 
 /// <summary>POST /api/quote</summary>
@@ -356,4 +387,80 @@ public static class ProductCheck
         }).ToArray();
         return new ProductInput(id, slug, name, category, description, details, price, featured, active, model, variants);
     }
+}
+
+/// <summary>GET /api/admin/dashboard: the last 7, 30 or 90 days.</summary>
+public static class DaysInput
+{
+    public static int Read(IQueryCollection query) => query["days"].ToString() switch
+    {
+        "" or "30" => 30,
+        "7" => 7,
+        "90" => 90,
+        _ => throw Inputs.Bad(Inputs.Unreadable),
+    };
+}
+
+/// <summary>GET /api/captcha: what the robot check is for.</summary>
+public static class CaptchaInput
+{
+    public static string Read(IQueryCollection query) =>
+        query["purpose"].ToString() is var purpose && Security.Captcha.Purposes.Contains(purpose) ? purpose : throw Inputs.Bad(Inputs.Unreadable);
+}
+
+/// <summary>POST /api/account/register</summary>
+public sealed record RegisterInput(string Name, string Email, string Password, string? Captcha)
+{
+    public static RegisterInput Read(JsonElement body)
+    {
+        var fields = new Inputs.Fields(body);
+        var name = Inputs.Text(fields["name"], "Name");
+        var email = Inputs.Email(fields["email"]);
+        var password = Inputs.NewPassword(fields["password"]);
+        if (Accounts.Passwords.TooEasy(password, email) is { } easy) throw Inputs.Bad(easy);
+        return new(name, email, password, Inputs.CaptchaAnswer(fields["captcha"]));
+    }
+}
+
+/// <summary>POST /api/account/sign-in. The code is asked for only when two-step sign-in is on.</summary>
+public sealed record SignInInput(string Email, string Password, string? Code, string? Captcha)
+{
+    public static SignInInput Read(JsonElement body)
+    {
+        var fields = new Inputs.Fields(body);
+        var email = Inputs.Email(fields["email"]);
+        var password = Inputs.Password(fields["password"], "Enter your password.");
+        var code = Inputs.String(fields["code"])?.Trim() is { Length: > 0 } ? Inputs.Code(fields["code"]) : null;
+        return new(email, password, code, Inputs.CaptchaAnswer(fields["captcha"]));
+    }
+}
+
+/// <summary>POST /api/account/password</summary>
+public sealed record PasswordInput(string Current, string Next)
+{
+    public static PasswordInput Read(JsonElement body)
+    {
+        var fields = new Inputs.Fields(body);
+        return new(Inputs.Password(fields["current"], "Enter your current password."), Inputs.NewPassword(fields["next"]));
+    }
+}
+
+/// <summary>POST /api/admin/staff: the new member's name, email and password, and the password of whoever adds them.</summary>
+public sealed record NewStaffInput(string Name, string Email, string Password, string Current)
+{
+    public static NewStaffInput Read(JsonElement body)
+    {
+        var fields = new Inputs.Fields(body);
+        var name = Inputs.Text(fields["name"], "Name");
+        var email = Inputs.Email(fields["email"]);
+        var password = Inputs.NewPassword(fields["password"]);
+        if (Accounts.Passwords.TooEasy(password, email) is { } easy) throw Inputs.Bad(easy);
+        return new(name, email, password, Inputs.Password(fields["current"], "Enter your own password."));
+    }
+}
+
+/// <summary>POST /api/admin/two-step/confirm and /stop</summary>
+public static class CodeInput
+{
+    public static string Read(JsonElement body) => Inputs.Code(new Inputs.Fields(body)["code"]);
 }

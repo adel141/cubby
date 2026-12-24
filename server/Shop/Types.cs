@@ -25,6 +25,9 @@ public sealed class ShopException(int status, string message, string? need = nul
 
     /// <summary>"captcha" asks the page for the robot check; "code" asks for the code from the phone.</summary>
     public string? Need { get; } = need;
+
+    /// <summary>For a 429: how long to wait, sent as Retry-After.</summary>
+    public TimeSpan? RetryAfter { get; init; }
 }
 
 /// <summary>Square pictures, the plain front view first.</summary>

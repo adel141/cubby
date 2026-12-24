@@ -12,6 +12,9 @@ TestResults/
 
 # The shop's data and secrets: never commit these
 /data/
+*.db
+*.db-shm
+*.db-wal
 .env
 .env.*
 !.env.example

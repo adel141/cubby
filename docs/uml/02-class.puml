@@ -161,14 +161,17 @@ class Database {
 package "Accounts and security (server only)" {
   class AccountService {
     +CreateUser(name, email, password, role): User
+    +Register(input): SignedIn
     +SignIn(input, ip): SignedIn
     +UserForSession(token): User
+    +SignOut(token): void
     +ChangePassword(user, current, next): void
-    +Staff(): StaffMember[]
+    +Staff(by): StaffMember[]
     +AddStaff(by, input, ip): Task<StaffMember>
-    +RemoveStaff(by, id): StaffMember
+    +RemoveStaff(by, id, ip): StaffMember
     +OfferTwoStep(user): TwoStepOffer
     +ConfirmTwoStep(user, code): void
+    +StopTwoStep(user, code): void
   }
   class Passwords {
     +Hash(password): string
@@ -177,6 +180,7 @@ package "Accounts and security (server only)" {
   class LoginGuard {
     +Check(ip, email): void
     +Fail(ip, email): void
+    +Succeed(email): void
     +NeedsCaptcha(ip, email): bool
   }
   class Captcha {
