@@ -9,7 +9,7 @@ before the next one starts. The design is in [UML.md](UML.md).
 | 2 | [Shop rules shared with the demo (`core/`)](#2-shop-rules-shared-with-the-demo) | Done |
 | 3 | [Server: catalogue, prices and orders](#3-server-catalogue-prices-and-orders) | Done |
 | 4 | [Accounts and security](#4-accounts-and-security) | Done |
-| 5 | [Payments with bKash and Nagad](#5-payments-with-bkash-and-nagad) | To do |
+| 5 | [Payments with bKash and Nagad](#5-payments-with-bkash-and-nagad) | Done |
 | 6 | [Shop pages](#6-shop-pages) | To do |
 | 7 | [3D views and the lamp](#7-3d-views-and-the-lamp) | To do |
 | 8 | [Admin area](#8-admin-area) | To do |
@@ -56,6 +56,9 @@ payment, the return address that is only a hint, settling one order at a time, `
 and "refund due" for Nagad. Diagram 05.
 
 Check: `npm run test:server` (ProviderTests against stand-ins).
+
+bKash and Nagad have run only against those stand-ins, not their real sandboxes. Try them with sandbox keys before
+going live, as the README says.
 
 ## 6. Shop pages
 

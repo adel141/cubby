@@ -12,6 +12,8 @@
     <InvariantGlobalization>true</InvariantGlobalization>
     <!-- The Microsoft Testing Platform runner reads the filter-method option, as the guide uses it. -->
     <UseMicrosoftTestingPlatformRunner>true</UseMicrosoftTestingPlatformRunner>
+    <!-- Each test takes seconds at most, so calls do not pass on the runner's cancellation token. -->
+    <NoWarn>$(NoWarn);xUnit1051</NoWarn>
   </PropertyGroup>
 
   <ItemGroup>

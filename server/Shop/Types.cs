@@ -202,6 +202,9 @@ public sealed record ShopSettings
 /// <summary>A way to pay. Test means the pretend provider: no money moves.</summary>
 public sealed record MethodOption(PaymentMethod Method, bool Test);
 
+/// <summary>Where the page sends the shopper next: the provider's payment page, or back to the order.</summary>
+public sealed record Redirect(string RedirectUrl);
+
 public sealed record User(long Id, string Email, string Name, Role Role);
 
 public record Totals(int Orders, long SalesCents);

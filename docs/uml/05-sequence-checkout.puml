@@ -39,10 +39,13 @@ UI -> Pay : browser goes to the provider's page
 Shopper -> Pay : enters wallet number, code and PIN
 Pay -> API : browser returns to\nGET /api/payments/:token/return
 API -> Shop : paymentReturned(token, query)
-Shop -> Pay : confirm(reference)
+Shop -> Pay : confirm(reference, hint)
 note right of Shop
   The return address can be forged,
   so only this answer counts.
+  bKash takes the money here, and only
+  when the shopper came back with success
+  while the order still waits.
 end note
 alt paid, and the amount matches
   Pay --> Shop : transaction id

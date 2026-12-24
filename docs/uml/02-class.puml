@@ -9,8 +9,9 @@ package "Shop (C# on the server; the demo has a copy in TypeScript)" {
     +PaymentMethods(): MethodOption[]
     +PlaceOrder(input, user): PublicOrder
     +StartPayment(token, method, context): Task<Redirect>
-    +PaymentReturned(token, query): Task<PublicOrder>
+    +PaymentReturned(token, query, cancelled): Task<PublicOrder>
     +CheckPayment(token): Task<PublicOrder>
+    +FinishTestPayment(token, approve): Task<PublicOrder>
     +SettleUnpaid(): Task
     +OrderByToken(token): PublicOrder
     +MyOrders(user): PublicOrder[]
@@ -199,6 +200,9 @@ package "Accounts and security (server only)" {
 class BkashProvider <<server>>
 class NagadProvider <<server>>
 class TestProvider <<trying out>>
+class Providers {
+  +Connect(settings, http, db, clock): IPaymentProvider[]
+}
 Store --> Database
 AccountService --> Database
 SecurityLog --> Database
@@ -211,6 +215,7 @@ AccountService ..> User : creates
 IPaymentProvider <|.. BkashProvider
 IPaymentProvider <|.. NagadProvider
 IPaymentProvider <|.. TestProvider
+Providers ..> IPaymentProvider : connects
 ShopService --> Store
 ShopService --> "0..2" IPaymentProvider
 ShopService ..> Quote : creates

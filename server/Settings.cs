@@ -35,6 +35,11 @@ public sealed record Settings
     /// <summary>False talks to the bKash and Nagad sandboxes. True takes real money.</summary>
     public bool PaymentsLive { get; init; }
 
+    /// <summary>Where bKash and Nagad answer, in place of their sandbox or live addresses. Never read from .env: only tests set these, to reach stand-ins.</summary>
+    public string? BkashUrl { get; init; }
+
+    public string? NagadUrl { get; init; }
+
     public string? TurnstileSiteKey { get; init; }
     public string? TurnstileSecretKey { get; init; }
 

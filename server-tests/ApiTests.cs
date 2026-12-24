@@ -9,7 +9,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Cubby.Tests;
 
-/// <summary>Accounts, staff, two-step sign-in and the staff area, through HTTP against a running server.</summary>
+/// <summary>Accounts, staff, two-step sign-in, payments and the staff area, through HTTP against a running server.</summary>
 public sealed class ApiTests
 {
     private static string Text(JsonElement element, string name) => element.GetProperty(name).GetString()!;
@@ -477,4 +477,76 @@ public sealed class ApiTests
         await customer.Register("rahim@example.com");
         Assert.Equal(HttpStatusCode.Forbidden, (await customer.PostRaw("/api/admin/uploads", png, "image/png")).StatusCode);
     }
+
+    // Payments. ProviderTests goes the whole way with a bKash stand-in.
+
+    [Fact]
+    public async Task tries_payments_on_the_pretend_page_in_development()
+    {
+        await using var server = await TestServer.Start(settings => settings with { Development = true });
+        using var browser = server.Browser();
+        var methods = (await (await browser.Get("/api/payment-methods")).Read()).EnumerateArray().ToList();
+        Assert.Equal(new[] { ("bkash", true), ("nagad", true), ("cash_on_delivery", false) }, methods.Select(m => (Text(m, "method"), m.GetProperty("test").GetBoolean())));
+
+        var order = await (await browser.PlaceOrder(await browser.VariantInStock(), await browser.SolveCaptcha("checkout"), method: "nagad")).Read();
+        var token = Text(order, "token");
+        var pay = await browser.Post($"/api/orders/{token}/pay", new { method = "nagad" });
+        Assert.Equal($"/test-payment/{token}", Text(await pay.Read(), "redirectUrl"));
+        var declined = await browser.Post($"/api/test-payments/{token}", new { approve = false });
+        Assert.Equal("awaiting_payment", Text(await declined.Read(), "status"));
+
+        await browser.Post($"/api/orders/{token}/pay", new { method = "bkash" });
+        var paid = await (await browser.Post($"/api/test-payments/{token}", new { approve = true })).Read();
+        Assert.Equal(
+            ("placed", "paid", "bkash", "TESTCB1001N2"),
+            (Text(paid, "status"), Text(paid, "paymentStatus"), Text(paid, "paymentMethod"), Text(paid, "transactionId")));
+        Assert.Equal("placed", Text(await (await browser.Post($"/api/orders/{token}/check")).Read(), "status"));
+        Assert.Equal(HttpStatusCode.BadRequest, (await browser.Post($"/api/test-payments/{token}", new { approve = "yes" })).StatusCode);
+    }
+
+    [Fact]
+    public async Task never_offers_pretend_payments_in_production()
+    {
+        await using var server = await TestServer.Start();
+        using var browser = server.Browser();
+        var methods = await (await browser.Get("/api/payment-methods")).Read();
+        Assert.Equal("cash_on_delivery", Text(Assert.Single(methods.EnumerateArray()), "method"));
+        const string unavailable = "That way to pay is not available. Choose another.";
+        var refused = await browser.PlaceOrder(await browser.VariantInStock(), await browser.SolveCaptcha("checkout"), method: "bkash");
+        Assert.Equal((HttpStatusCode.BadRequest, unavailable), (refused.StatusCode, (await refused.Failure()).Error));
+
+        var token = Text(await (await browser.PlaceOrder(await browser.VariantInStock(), await browser.SolveCaptcha("checkout"))).Read(), "token");
+        var pay = await browser.Post($"/api/orders/{token}/pay", new { method = "bkash" });
+        Assert.Equal((HttpStatusCode.BadRequest, unavailable), (pay.StatusCode, (await pay.Failure()).Error));
+        var pretend = await browser.Post($"/api/test-payments/{token}", new { approve = true });
+        Assert.Equal((HttpStatusCode.NotFound, "There is no test payment to finish."), (pretend.StatusCode, (await pretend.Failure()).Error));
+        var unknown = await browser.Get("/api/payments/not-an-order/return?status=success");
+        Assert.Equal((HttpStatusCode.NotFound, "We could not find that order."), (unknown.StatusCode, (await unknown.Failure()).Error));
+    }
+
+    [Fact]
+    public async Task the_upkeep_cancels_an_abandoned_payment_and_returns_the_stock()
+    {
+        await using var server = await TestServer.Start(settings => settings with { Development = true });
+        using var browser = server.Browser();
+        var variant = await browser.VariantInStock();
+        var before = await StockOf(browser, variant);
+        var token = Text(await (await browser.PlaceOrder(variant, await browser.SolveCaptcha("checkout"), method: "bkash")).Read(), "token");
+        await browser.Post($"/api/orders/{token}/pay", new { method = "bkash" });
+        Assert.Equal(before - 1, await StockOf(browser, variant));
+
+        server.Clock.Pass(TimeSpan.FromMinutes(29));
+        await ShopApp.Upkeep(server.App.Services);
+        Assert.Equal("awaiting_payment", Text(await (await browser.Get($"/api/orders/{token}")).Read(), "status"));
+        server.Clock.Pass(TimeSpan.FromMinutes(2));
+        await ShopApp.Upkeep(server.App.Services);
+        Assert.Equal("cancelled", Text(await (await browser.Get($"/api/orders/{token}")).Read(), "status"));
+        Assert.Equal(before, await StockOf(browser, variant));
+    }
+
+    private static async Task<long> StockOf(Browser browser, long variantId) =>
+        (await (await browser.Get("/api/products")).Read()).EnumerateArray()
+            .SelectMany(product => product.GetProperty("variants").EnumerateArray())
+            .First(variant => variant.GetProperty("id").GetInt64() == variantId)
+            .GetProperty("stock").GetInt64();
 }

@@ -262,7 +262,7 @@ public sealed class ShopTests : IDisposable
     {
         var provider = new StandIn();
         using var paid = new TestShop(new() { [PaymentMethod.Bkash] = provider });
-        var order = PaidOrder(paid, "summit-watch", "Red");
+        var order = await PaidOrder(paid, provider, "summit-watch", "Red");
         var cancelled = await paid.Shop.MoveOrder(Admin, order.Id, OrderStatus.Cancelled);
         Assert.Equal(PaymentStatus.Refunded, cancelled.PaymentStatus);
         Assert.Empty(cancelled.RefundsDue);
@@ -275,14 +275,257 @@ public sealed class ShopTests : IDisposable
     {
         var provider = new StandIn { RefundOutcome = RefundOutcome.Manual };
         using var paid = new TestShop(new() { [PaymentMethod.Nagad] = provider });
-        var order = PaidOrder(paid, "glass-lamp", "Umber", PaymentMethod.Nagad);
+        var order = await PaidOrder(paid, provider, "glass-lamp", "Umber", PaymentMethod.Nagad);
         var cancelled = await paid.Shop.MoveOrder(Admin, order.Id, OrderStatus.Cancelled);
         Assert.Equal([new RefundDue(PaymentMethod.Nagad, "TX1", order.TotalCents)], cancelled.RefundsDue);
+        Assert.Equal(new RefundRequest("ref-CB1001N1", "TX1", order.TotalCents), Assert.Single(provider.Refunds));
         Assert.Equal(1, paid.Shop.Dashboard(Admin, 7).RefundsDue);
         Assert.Equal(1, paid.Shop.AllOrders(Admin, new OrderQuery("", "refunds", 1)).Total);
         var marked = paid.Shop.MarkRefunded(Admin, order.Id);
         Assert.Equal(PaymentStatus.Refunded, marked.PaymentStatus);
         Assert.Empty(marked.RefundsDue);
+    }
+
+    // Payments: diagram 05, and the payments of the guide
+
+    [Fact]
+    public async Task places_the_order_when_the_pretend_provider_approves()
+    {
+        using var online = Online.Pretend(out _);
+        Assert.Equal($"/test-payment/{online.Token}", (await online.Pay()).RedirectUrl);
+        var paid = await online.Shop.FinishTestPayment(online.Token, true);
+        Assert.Equal((OrderStatus.Placed, PaymentStatus.Paid, "TESTCB1001N1"), (paid.Status, paid.PaymentStatus, paid.TransactionId));
+        Assert.Equal(new[] { OrderStatus.AwaitingPayment, OrderStatus.Placed }, paid.Events.Select(e => e.Status));
+    }
+
+    [Fact]
+    public async Task sends_the_shopper_to_the_provider_with_the_order_and_the_way_back()
+    {
+        var provider = new StandIn();
+        using var online = new Online(provider);
+        Assert.Equal("https://pay.example/CB1001N1", (await online.Pay()).RedirectUrl);
+        var start = Assert.Single(provider.Starts);
+        Assert.Equal(
+            new StartRequest("CB1001N1", online.Token, online.Placed.TotalCents, online.Placed.Address, "shopper@example.com", "203.0.113.7",
+                $"https://shop.example/api/payments/{online.Token}/return", $"https://shop.example/api/payments/{online.Token}/cancel"),
+            start);
+        var attempt = Assert.Single(online.Stored.Payments);
+        Assert.Equal(("ref-CB1001N1", AttemptStatus.Open, online.Placed.TotalCents), (attempt.Reference, attempt.Status, attempt.AmountCents));
+    }
+
+    [Fact]
+    public async Task keeps_waiting_after_a_declined_payment_and_the_shopper_can_try_again()
+    {
+        using var online = Online.Pretend(out _);
+        await online.Pay();
+        Assert.Equal(OrderStatus.AwaitingPayment, (await online.Shop.FinishTestPayment(online.Token, false)).Status);
+        await online.Pay(PaymentMethod.Nagad);
+        Assert.Equal(new[] { ("CB1001N1", AttemptStatus.Failed), ("CB1001N2", AttemptStatus.Open) }, online.Stored.Payments.Select(a => (a.Id, a.Status)));
+        var paid = await online.Shop.FinishTestPayment(online.Token, true);
+        Assert.Equal((PaymentStatus.Paid, PaymentMethod.Nagad), (paid.PaymentStatus, paid.PaymentMethod));
+    }
+
+    [Fact]
+    public async Task places_the_order_when_the_shopper_chooses_cash_instead()
+    {
+        using var online = Online.Pretend(out _);
+        Assert.Equal(new Redirect($"/order/{online.Token}"), await online.Pay(PaymentMethod.CashOnDelivery));
+        Assert.Equal((OrderStatus.Placed, PaymentMethod.CashOnDelivery, PaymentStatus.Unpaid), (online.Now().Status, online.Now().PaymentMethod, online.Now().PaymentStatus));
+        Assert.Equal(new Redirect($"/order/{online.Token}"), await online.Pay());
+        Assert.Empty(online.Stored.Payments);
+    }
+
+    [Fact]
+    public async Task does_not_let_a_forged_return_address_decide_a_payment()
+    {
+        var provider = new StandIn();
+        using var online = new Online(provider);
+        await online.Pay();
+        await online.Shop.PaymentReturned(online.Token, Query(("paymentID", "ref-someone-else"), ("status", "success")));
+        Assert.Equal(new[] { ReturnHint.None }, provider.Hints);
+        var returned = await online.Shop.PaymentReturned(online.Token, Query(("paymentID", "ref-CB1001N1"), ("status", "success")));
+        Assert.Equal(new[] { ReturnHint.None, ReturnHint.Success }, provider.Hints);
+        Assert.Equal(OrderStatus.AwaitingPayment, returned.Status);
+        await online.Shop.PaymentReturned(online.Token, Query(("paymentID", "ref-CB1001N1"), ("status", "cancel")));
+        await online.Shop.PaymentReturned(online.Token, Query(("payment_ref_id", "ref-CB1001N1"), ("status", "Aborted")));
+        await online.Shop.PaymentReturned(online.Token, Query(("paymentID", "ref-CB1001N1")), cancelled: true);
+        Assert.Equal(new[] { ReturnHint.Failed, ReturnHint.Failed, ReturnHint.Failed }, provider.Hints.Skip(2));
+    }
+
+    [Fact]
+    public async Task gives_no_hint_for_an_order_that_no_longer_waits()
+    {
+        var provider = new StandIn();
+        using var online = new Online(provider);
+        await online.Pay();
+        await online.Shop.CancelByCustomer(online.Token);
+        await online.Shop.PaymentReturned(online.Token, Query(("paymentID", "ref-CB1001N1"), ("status", "success")));
+        Assert.Equal(new[] { ReturnHint.None }, provider.Hints);
+    }
+
+    [Fact]
+    public async Task waits_for_a_payment_being_confirmed_before_cancelling()
+    {
+        var provider = new StandIn { ConfirmTakes = TimeSpan.FromMilliseconds(100) };
+        using var online = new Online(provider);
+        await online.Pay();
+        provider.Answer = () => PaymentResult.Paid("TX1", online.Placed.TotalCents);
+        var returning = online.Shop.PaymentReturned(online.Token, Query(("paymentID", "ref-CB1001N1"), ("status", "success")));
+        var cancelled = await online.Shop.CancelByCustomer(online.Token);
+        await returning;
+        Assert.Equal(new[] { ReturnHint.Success }, provider.Hints);
+        Assert.Equal(new[] { OrderStatus.AwaitingPayment, OrderStatus.Placed, OrderStatus.Cancelled }, cancelled.Events.Select(e => e.Status));
+        Assert.Equal(PaymentStatus.Refunded, cancelled.PaymentStatus);
+        Assert.Single(provider.Refunds);
+    }
+
+    [Fact]
+    public async Task confirms_a_payment_once_however_often_the_shopper_comes_back()
+    {
+        var provider = new StandIn { ConfirmTakes = TimeSpan.FromMilliseconds(50) };
+        using var online = new Online(provider);
+        await online.Pay();
+        provider.Answer = () => PaymentResult.Paid("TX1", online.Placed.TotalCents);
+        var success = Query(("paymentID", "ref-CB1001N1"), ("status", "success"));
+        await Task.WhenAll(
+            online.Shop.PaymentReturned(online.Token, success),
+            online.Shop.PaymentReturned(online.Token, success),
+            online.Shop.CheckPayment(online.Token),
+            online.Shop.CheckPayment(online.Token));
+        // One request asked the provider; the others waited their turn and found the payment settled.
+        Assert.Single(provider.Hints);
+        Assert.Equal(new[] { OrderStatus.AwaitingPayment, OrderStatus.Placed }, online.Now().Events.Select(e => e.Status));
+        Assert.Empty(online.Now().RefundsDue);
+        Assert.Empty(provider.Refunds);
+    }
+
+    [Fact]
+    public async Task places_nothing_when_the_amount_paid_differs_and_keeps_checking()
+    {
+        var provider = new StandIn();
+        using var online = new Online(provider);
+        await online.Pay();
+        provider.Answer = () => PaymentResult.Paid("TX1", 100);
+        Assert.Equal(OrderStatus.AwaitingPayment, (await online.Shop.CheckPayment(online.Token)).Status);
+        Assert.Equal(AttemptStatus.Open, Assert.Single(online.Stored.Payments).Status);
+        await FailsAsync(() => online.Pay(), 503, "We are still checking your last payment. Please try again in a minute.");
+    }
+
+    [Fact]
+    public async Task sends_back_money_that_arrives_after_a_cancel()
+    {
+        using var online = Online.Pretend(out var test);
+        await online.Pay();
+        await online.Shop.CancelByCustomer(online.Token);
+        Assert.Equal(12, online.Lamps);
+        test.Finish("CB1001N1", true);
+        var after = await online.Shop.CheckPayment(online.Token);
+        Assert.Equal((OrderStatus.Cancelled, PaymentStatus.Refunded), (after.Status, after.PaymentStatus));
+        Assert.Empty(after.RefundsDue);
+        Assert.Equal(12, online.Lamps);
+    }
+
+    [Fact]
+    public async Task sends_back_money_that_arrives_twice()
+    {
+        using var online = Online.Pretend(out var test);
+        await online.Pay();
+        await online.Pay();
+        test.Finish("CB1001N1", true);
+        test.Finish("CB1001N2", true);
+        var after = await online.Shop.CheckPayment(online.Token);
+        Assert.Equal((OrderStatus.Placed, PaymentStatus.Paid, "TESTCB1001N1"), (after.Status, after.PaymentStatus, after.TransactionId));
+        Assert.Equal(new[] { AttemptStatus.Paid, AttemptStatus.Refunded }, online.Stored.Payments.Select(a => a.Status));
+    }
+
+    [Fact]
+    public async Task says_so_when_a_provider_does_not_answer_the_start_of_a_payment()
+    {
+        var provider = new StandIn { StartFails = true };
+        using var online = new Online(provider);
+        await FailsAsync(() => online.Pay(), 502, "That payment service is not answering. Try again, or choose another way to pay.");
+        Assert.Equal(AttemptStatus.Failed, Assert.Single(online.Stored.Payments).Status);
+        Assert.Equal(OrderStatus.AwaitingPayment, online.Now().Status);
+    }
+
+    [Fact]
+    public async Task gives_up_on_a_payment_whose_start_never_finished()
+    {
+        var provider = new StandIn();
+        using var online = new Online(provider);
+        // As if the server stopped between saving the attempt and hearing from the provider.
+        var order = online.Stored;
+        order.Payments.Add(new PaymentAttempt
+        {
+            Id = "CB1001N1",
+            Method = PaymentMethod.Bkash,
+            AmountCents = order.TotalCents,
+            Status = AttemptStatus.Open,
+            CreatedAt = order.CreatedAt,
+        });
+        online.Kit.Store.UpdateOrder(order);
+        await online.Shop.CheckPayment(online.Token);
+        Assert.Equal(AttemptStatus.Open, Assert.Single(online.Stored.Payments).Status);
+        online.Kit.Clock.Pass(TimeSpan.FromMinutes(3));
+        await online.Shop.CheckPayment(online.Token);
+        Assert.Equal(AttemptStatus.Failed, Assert.Single(online.Stored.Payments).Status);
+        Assert.Empty(provider.Hints);
+    }
+
+    [Fact]
+    public async Task offers_the_pretend_page_only_for_the_pretend_provider()
+    {
+        var provider = new StandIn();
+        using var online = new Online(provider);
+        await online.Pay();
+        await FailsAsync(() => online.Shop.FinishTestPayment(online.Token, true), 404, "There is no test payment to finish.");
+        await FailsAsync(() => Shop.FinishTestPayment("not-an-order", true), 404, "We could not find that order.");
+    }
+
+    [Fact]
+    public async Task cancels_orders_still_unpaid_a_payment_window_after_the_last_try_and_returns_the_stock()
+    {
+        using var online = Online.Pretend(out _);
+        var neverPaid = online.Shop.PlaceOrder(Order([online.Kit.Item("glass-lamp", "Umber")], PaymentMethod.Nagad), null);
+        online.Kit.Clock.Pass(TimeSpan.FromMinutes(10));
+        await online.Pay();
+        online.Kit.Clock.Pass(TimeSpan.FromMinutes(21));
+        await online.Shop.SettleUnpaid();
+        Assert.Equal(OrderStatus.Cancelled, online.Shop.OrderByToken(neverPaid.Token).Status);
+        Assert.Equal(OrderStatus.AwaitingPayment, online.Now().Status);
+        Assert.Equal(11, online.Lamps);
+        online.Kit.Clock.Pass(TimeSpan.FromMinutes(10));
+        await online.Shop.SettleUnpaid();
+        Assert.Equal(OrderStatus.Cancelled, online.Now().Status);
+        Assert.Equal(12, online.Lamps);
+    }
+
+    [Fact]
+    public async Task finds_a_payment_whose_shopper_never_came_back()
+    {
+        using var online = Online.Pretend(out var test);
+        await online.Pay();
+        test.Finish("CB1001N1", true);
+        online.Kit.Clock.Pass(TimeSpan.FromMinutes(5));
+        await online.Shop.SettleUnpaid();
+        Assert.Equal((OrderStatus.Placed, PaymentStatus.Paid), (online.Now().Status, online.Now().PaymentStatus));
+    }
+
+    [Fact]
+    public async Task waits_while_a_provider_cannot_be_asked_and_gives_up_after_a_day()
+    {
+        var provider = new StandIn();
+        using var online = new Online(provider);
+        await online.Pay();
+        provider.Answer = () => throw new HttpRequestException("The provider is down");
+        online.Kit.Clock.Pass(TimeSpan.FromMinutes(60));
+        await online.Shop.SettleUnpaid();
+        Assert.Equal(OrderStatus.AwaitingPayment, online.Now().Status);
+        online.Kit.Clock.Pass(TimeSpan.FromDays(1));
+        await online.Shop.SettleUnpaid();
+        Assert.Equal(OrderStatus.Cancelled, online.Now().Status);
+        Assert.Equal(AttemptStatus.Failed, Assert.Single(online.Stored.Payments).Status);
+        Assert.Empty(online.Kit.Store.UnsettledOrders());
     }
 
     // Staff
@@ -579,24 +822,52 @@ public sealed class ShopTests : IDisposable
         [.. product.Variants.Select(v => new VariantInput(v.Id, v.Name, v.Color, v.Images, v.Stock))]);
 
     /// <summary>An order paid online, as if the provider had confirmed it.</summary>
-    private static PublicOrder PaidOrder(TestShop shop, string slug, string colour, PaymentMethod method = PaymentMethod.Bkash)
+    /// <summary>An order paid online: StartPayment, then the provider says paid.</summary>
+    private static async Task<PublicOrder> PaidOrder(TestShop shop, StandIn provider, string slug, string colour, PaymentMethod method = PaymentMethod.Bkash)
     {
         var placed = shop.Shop.PlaceOrder(Order([shop.Item(slug, colour)], method), null);
-        var order = shop.Store.OrderById(placed.Id)!;
-        order.Payments.Add(new PaymentAttempt
+        await shop.Shop.StartPayment(placed.Token, method, Context);
+        provider.Answer = () => PaymentResult.Paid("TX1", placed.TotalCents);
+        var paid = await shop.Shop.CheckPayment(placed.Token);
+        Assert.Equal((OrderStatus.Placed, PaymentStatus.Paid), (paid.Status, paid.PaymentStatus));
+        return paid;
+    }
+
+    private static Dictionary<string, string> Query(params (string Name, string Value)[] pairs) =>
+        pairs.ToDictionary(pair => pair.Name, pair => pair.Value);
+
+    /// <summary>A shop with the given providers, and an order of a glass lamp that waits for its payment.</summary>
+    private sealed class Online : IDisposable
+    {
+        public Online(IPaymentProvider provider, PaymentMethod method = PaymentMethod.Bkash)
+            : this(new Dictionary<PaymentMethod, IPaymentProvider> { [method] = provider }, method)
         {
-            Id = $"{order.Number.Replace("-", "")}N1",
-            Method = method,
-            Reference = "ref-1",
-            TransactionId = "TX1",
-            AmountCents = order.TotalCents,
-            Status = AttemptStatus.Paid,
-            CreatedAt = order.CreatedAt,
-        });
-        order.PaymentStatus = PaymentStatus.Paid;
-        order.Status = OrderStatus.Placed;
-        order.Events.Add(new OrderEvent(OrderStatus.Placed, order.CreatedAt));
-        shop.Store.UpdateOrder(order);
-        return PublicOrder.From(order);
+        }
+
+        private Online(Dictionary<PaymentMethod, IPaymentProvider> providers, PaymentMethod method)
+        {
+            Kit = new TestShop(providers);
+            Placed = Kit.Shop.PlaceOrder(TestShop.Order([Kit.Item("glass-lamp", "Umber")], method), null);
+        }
+
+        /// <summary>The pretend provider, for both bKash and Nagad.</summary>
+        public static Online Pretend(out TestProvider test)
+        {
+            test = new TestProvider();
+            return new Online(new Dictionary<PaymentMethod, IPaymentProvider> { [PaymentMethod.Bkash] = test, [PaymentMethod.Nagad] = test }, PaymentMethod.Bkash);
+        }
+
+        public TestShop Kit { get; }
+        public PublicOrder Placed { get; }
+        public ShopService Shop => Kit.Shop;
+        public string Token => Placed.Token;
+        public Order Stored => Kit.Store.OrderById(Placed.Id)!;
+        public long Lamps => Kit.Colour("glass-lamp", "Umber").Stock;
+
+        public Task<Redirect> Pay(PaymentMethod method = PaymentMethod.Bkash) => Shop.StartPayment(Token, method, Context);
+
+        public PublicOrder Now() => Shop.OrderByToken(Token);
+
+        public void Dispose() => Kit.Dispose();
     }
 }

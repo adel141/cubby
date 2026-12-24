@@ -118,6 +118,46 @@ public sealed class SecurityTests
     }
 
     [Fact]
+    public async Task a_forged_return_address_cannot_pay_for_an_order()
+    {
+        await using var bkash = await FakeBkash.Start();
+        await using var server = await TestServer.Start(settings => settings with
+        {
+            BkashAppKey = FakeBkash.Keys.AppKey,
+            BkashAppSecret = FakeBkash.Keys.AppSecret,
+            BkashUsername = FakeBkash.Keys.Username,
+            BkashPassword = FakeBkash.Keys.Password,
+            BkashUrl = bkash.Address.ToString(),
+        });
+        using var browser = server.Browser();
+        var order = await (await browser.PlaceOrder(await browser.VariantInStock(), await browser.SolveCaptcha("checkout"), method: "bkash")).Read();
+        var token = order.GetProperty("token").GetString()!;
+        await browser.Post($"/api/orders/{token}/pay", new { method = "bkash" });
+        var payment = Assert.Single(bkash.Payments.Values);
+
+        // Nobody paid on bKash's page, but the return address says success, again and again.
+        for (var i = 0; i < 3; i++)
+            Assert.Equal(HttpStatusCode.Redirect, (await browser.Get($"/api/payments/{token}/return?paymentID={payment.Id}&status=success")).StatusCode);
+        var after = await (await browser.Get($"/api/orders/{token}")).Read();
+        Assert.Equal(("awaiting_payment", "unpaid"), (after.GetProperty("status").GetString(), after.GetProperty("paymentStatus").GetString()));
+        // bKash was asked to take the money once, refused, and was not asked again.
+        Assert.Equal(("Initiated", 1), (payment.Status, payment.Executes));
+    }
+
+    [Fact]
+    public async Task paying_has_a_limit_of_its_own()
+    {
+        await using var server = await TestServer.Start(settings => settings with { Development = true }, new Limits { Payments = 3 });
+        using var browser = server.Browser();
+        var token = (await (await browser.PlaceOrder(await browser.VariantInStock(), await browser.SolveCaptcha("checkout"), method: "bkash")).Read())
+            .GetProperty("token").GetString()!;
+        for (var i = 0; i < 3; i++) Assert.Equal(HttpStatusCode.OK, (await browser.Post($"/api/orders/{token}/check")).StatusCode);
+        Assert.Equal(HttpStatusCode.TooManyRequests, (await browser.Post($"/api/orders/{token}/pay", new { method = "bkash" })).StatusCode);
+        Assert.Equal(HttpStatusCode.TooManyRequests, (await browser.Get($"/api/payments/{token}/return?status=success")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await browser.Get($"/api/orders/{token}")).StatusCode);
+    }
+
+    [Fact]
     public async Task placing_orders_has_a_limit_of_its_own()
     {
         await using var server = await TestServer.Start(limits: new Limits { Orders = 2 });

@@ -150,15 +150,15 @@ public sealed class Browser : IDisposable
             .GetProperty("id").GetInt64();
     }
 
-    public async Task<HttpResponseMessage> PlaceOrder(long variantId, string? captcha, string? requestKey = null) =>
-        await Post("/api/orders", NewOrder(variantId, captcha, requestKey));
+    public async Task<HttpResponseMessage> PlaceOrder(long variantId, string? captcha, string? requestKey = null, string method = "cash_on_delivery") =>
+        await Post("/api/orders", NewOrder(variantId, captcha, requestKey, method));
 
-    public static object NewOrder(long variantId, string? captcha, string? requestKey = null) => new
+    public static object NewOrder(long variantId, string? captcha, string? requestKey = null, string method = "cash_on_delivery") => new
     {
         items = new[] { new { variantId, qty = 1 } },
         email = "shopper@example.com",
         address = new { name = "Rahim Uddin", phone = "01712345678", line1 = "House 4, Road 2", area = "Dhanmondi", district = "Dhaka" },
-        paymentMethod = "cash_on_delivery",
+        paymentMethod = method,
         requestKey = requestKey ?? Guid.NewGuid().ToString(),
         captcha,
     };

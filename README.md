@@ -21,6 +21,7 @@ Open http://localhost:5173. The first start prints an admin email and password i
 To choose your own, copy `.env.example` to `.env` and set `ADMIN_PASSWORD` before the first start.
 
 To try it without the development tools, run `npm run build`, then `npm start`, and open http://localhost:4000.
+This runs the shop as it would run online, so bKash and Nagad are offered only once their keys are in `.env`.
 
 A `data/` folder from the earlier Node.js version does not work with this one. Move it away to start fresh.
 

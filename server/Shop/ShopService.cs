@@ -16,6 +16,14 @@ public sealed class ShopService(
 {
     private const int PageSize = 25;
 
+    /// <summary>After a day, the shop stops asking a provider about a payment, and a person looks at it instead.</summary>
+    private static readonly TimeSpan GiveUpAfter = TimeSpan.FromDays(1);
+
+    /// <summary>A payment whose start the provider never answered is given up after this.</summary>
+    private static readonly TimeSpan StartTimeout = TimeSpan.FromMinutes(2);
+
+    private readonly Dictionary<long, Turn> turns = [];
+
     private DateTimeOffset Now => clock.GetUtcNow();
 
     private static bool InStock(Product product) => product.Variants.Any(variant => variant.Stock > 0);
@@ -116,6 +124,130 @@ public sealed class ShopService(
                 CreatedAt = now,
             });
         }));
+    }
+
+    /// <summary>
+    /// Opens a payment attempt and returns the provider's page. Choosing cash places the order instead.
+    /// The provider is asked outside any transaction, and the order is read again afterwards.
+    /// </summary>
+    public async Task<Redirect> StartPayment(string token, PaymentMethod method, PaymentContext context)
+    {
+        RequireMethod(method);
+        var orderId = FindByToken(token).Id;
+        var backToOrder = new Redirect($"/order/{token}");
+        return await OneAtATime(orderId, async () =>
+        {
+            var (_, unreachable) = await Settle(orderId);
+            var attempt = store.Transaction<PaymentAttempt?>(() =>
+            {
+                var order = FindById(orderId);
+                if (order.Status != OrderStatus.AwaitingPayment) return null;
+                if (unreachable) throw new ShopException(503, "We are still checking your last payment. Please try again in a minute.");
+                order.PaymentMethod = method;
+                if (method == PaymentMethod.CashOnDelivery)
+                {
+                    ApplyStatus(order, OrderStatus.Placed);
+                    return null;
+                }
+                var opened = new PaymentAttempt
+                {
+                    Id = $"{string.Concat(order.Number.Where(char.IsLetterOrDigit))}N{order.Payments.Count + 1}",
+                    Method = method,
+                    AmountCents = order.TotalCents,
+                    Status = AttemptStatus.Open,
+                    CreatedAt = Rules.Iso(Now),
+                };
+                order.Payments.Add(opened);
+                store.UpdateOrder(order);
+                return opened;
+            });
+            if (attempt is null) return backToOrder;
+            try
+            {
+                var order = FindById(orderId);
+                var (returnUrl, cancelUrl) = context.Urls(token);
+                var started = await providers[method].Start(
+                    new StartRequest(attempt.Id, token, attempt.AmountCents, order.Address, order.Email, context.Ip, returnUrl, cancelUrl));
+                ChangeAttempt(orderId, attempt.Id, a => a.Reference = started.Reference);
+                return new Redirect(started.RedirectUrl);
+            }
+            catch (Exception error)
+            {
+                log.LogError(error, "Could not start payment {Attempt}", attempt.Id);
+                ChangeAttempt(orderId, attempt.Id, a => a.Status = AttemptStatus.Failed);
+                throw new ShopException(502, "That payment service is not answering. Try again, or choose another way to pay.");
+            }
+        });
+    }
+
+    /// <summary>
+    /// The shopper came back from the provider. That address can be forged, so what it says is only a hint, used only
+    /// for the attempt it names, and only while the order still waits. The provider decides.
+    /// </summary>
+    public async Task<PublicOrder> PaymentReturned(string token, IReadOnlyDictionary<string, string> query, bool cancelled = false)
+    {
+        var orderId = FindByToken(token).Id;
+        var said = cancelled ? "cancel" : query.GetValueOrDefault("status") ?? "";
+        var hint = said.Contains("success", StringComparison.OrdinalIgnoreCase) ? ReturnHint.Success
+            : new[] { "cancel", "fail", "abort", "declin" }.Any(word => said.Contains(word, StringComparison.OrdinalIgnoreCase)) ? ReturnHint.Failed
+            : ReturnHint.None;
+        var named = query.Values.ToHashSet(StringComparer.Ordinal);
+        return await OneAtATime(orderId, async () =>
+        {
+            var (order, _) = await Settle(orderId, (order, attempt) =>
+                order.Status == OrderStatus.AwaitingPayment && attempt.Reference is { } reference && named.Contains(reference) ? hint : ReturnHint.None);
+            return PublicOrder.From(order);
+        });
+    }
+
+    public async Task<PublicOrder> CheckPayment(string token)
+    {
+        var orderId = FindByToken(token).Id;
+        return await OneAtATime(orderId, async () => PublicOrder.From((await Settle(orderId)).Order));
+    }
+
+    /// <summary>The pretend payment page's answer. Only there when the pretend provider is, which is never in production.</summary>
+    public async Task<PublicOrder> FinishTestPayment(string token, bool approve)
+    {
+        var attempt = FindByToken(token).Payments.LastOrDefault(a => a.Status == AttemptStatus.Open);
+        if (attempt is null || providers.GetValueOrDefault(attempt.Method) is not TestProvider test)
+            throw new ShopException(404, "There is no test payment to finish.");
+        test.Finish(attempt.Reference ?? attempt.Id, approve);
+        return await CheckPayment(token);
+    }
+
+    /// <summary>
+    /// Runs each minute. Asks about payments whose shopper never came back, and cancels orders still unpaid a payment
+    /// window after their last try, which returns their stock.
+    /// </summary>
+    public async Task SettleUnpaid()
+    {
+        foreach (var orderId in store.UnsettledOrders())
+        {
+            try
+            {
+                await OneAtATime(orderId, async () =>
+                {
+                    var (_, unreachable) = await Settle(orderId);
+                    store.Transaction(() =>
+                    {
+                        var order = FindById(orderId);
+                        var tooOld = Now - Rules.ParseIso(order.CreatedAt) > GiveUpAfter;
+                        var lastTry = Rules.ParseIso(order.Payments.LastOrDefault()?.CreatedAt ?? order.CreatedAt);
+                        var windowOver = Now - lastTry > TimeSpan.FromMinutes(Config.PaymentWindowMinutes);
+                        if (order.Status == OrderStatus.AwaitingPayment && windowOver && (!unreachable || tooOld)) ApplyStatus(order, OrderStatus.Cancelled);
+                        if (!tooOld) return;
+                        foreach (var attempt in order.Payments.Where(a => a.Status == AttemptStatus.Open)) attempt.Status = AttemptStatus.Failed;
+                        store.UpdateOrder(order);
+                    });
+                    return true;
+                });
+            }
+            catch (Exception error)
+            {
+                log.LogError(error, "Could not settle order {Order}", orderId);
+            }
+        }
     }
 
     public PublicOrder OrderByToken(string token) => PublicOrder.From(FindByToken(token));
@@ -320,9 +452,10 @@ public sealed class ShopService(
 
     /// <summary>
     /// Cancels an order and returns its stock. Money already paid becomes "refund due" and is sent back after
-    /// the transaction, as providers are never called inside one.
+    /// the transaction, as providers are never called inside one. It waits for a payment being confirmed, so bKash
+    /// is never asked to take money for an order that was cancelled meanwhile.
     /// </summary>
-    private async Task<PublicOrder> Cancel(long orderId, Func<OrderStatus, bool> stillAllowed)
+    private Task<PublicOrder> Cancel(long orderId, Func<OrderStatus, bool> stillAllowed) => OneAtATime(orderId, async () =>
     {
         var refund = store.Transaction(() =>
         {
@@ -335,9 +468,115 @@ public sealed class ShopService(
         });
         if (refund) await Refund(orderId);
         return PublicOrder.From(FindById(orderId));
+    });
+
+    /// <summary>
+    /// Asks the providers about an order's open payments. Unreachable says a provider could not be asked, so nobody
+    /// should give up on the money yet. The hint is worked out afresh for each attempt, from the order as it is then.
+    /// Call it only inside OneAtATime for the order.
+    /// </summary>
+    private async Task<(Order Order, bool Unreachable)> Settle(long orderId, Func<Order, PaymentAttempt, ReturnHint>? hint = null)
+    {
+        var unreachable = false;
+        foreach (var attempt in FindById(orderId).Payments.Where(a => a.Status == AttemptStatus.Open))
+        {
+            if (attempt.Reference is null)
+            {
+                if (Now - Rules.ParseIso(attempt.CreatedAt) > StartTimeout) ChangeAttempt(orderId, attempt.Id, a => a.Status = AttemptStatus.Failed);
+                continue;
+            }
+            try
+            {
+                if (!providers.TryGetValue(attempt.Method, out var provider))
+                    throw new InvalidOperationException($"{Json.Name(attempt.Method)} is no longer connected");
+                var result = await provider.Confirm(attempt.Reference, hint?.Invoke(FindById(orderId), attempt) ?? ReturnHint.None);
+                if (result.State == PaymentState.Failed) ChangeAttempt(orderId, attempt.Id, a => a.Status = AttemptStatus.Failed);
+                if (result.State == PaymentState.Paid)
+                {
+                    if (result.Cents != attempt.AmountCents)
+                        throw new InvalidOperationException($"Amount differs: expected {attempt.AmountCents}, the provider says {result.Cents}");
+                    if (result.TransactionId is not { Length: > 0 } transaction)
+                        throw new InvalidOperationException("The provider said paid without a transaction id");
+                    await RecordPaid(orderId, attempt.Id, transaction);
+                }
+            }
+            catch (Exception error)
+            {
+                unreachable = true;
+                log.LogWarning(error, "Could not confirm payment {Attempt}", attempt.Id);
+            }
+        }
+        return (FindById(orderId), unreachable);
     }
 
-    /// <summary>Sends back what is due. What a provider cannot send back stays "refund due" for staff.</summary>
+    /// <summary>Only a paid answer with the exact amount places the order. Money that comes twice, or after a cancel, goes back.</summary>
+    private async Task RecordPaid(long orderId, string attemptId, string transactionId)
+    {
+        var refund = store.Transaction(() =>
+        {
+            var order = FindById(orderId);
+            var attempt = order.Payments.First(a => a.Id == attemptId);
+            if (attempt.Status != AttemptStatus.Open) return false;
+            attempt.TransactionId = transactionId;
+            if (order.Status == OrderStatus.Cancelled || order.PaymentStatus == PaymentStatus.Paid)
+            {
+                attempt.Status = AttemptStatus.RefundDue;
+                store.UpdateOrder(order);
+                return true;
+            }
+            attempt.Status = AttemptStatus.Paid;
+            order.PaymentStatus = PaymentStatus.Paid;
+            order.PaymentMethod = attempt.Method;
+            if (order.Status == OrderStatus.AwaitingPayment) ApplyStatus(order, OrderStatus.Placed);
+            else store.UpdateOrder(order);
+            return false;
+        });
+        if (refund) await Refund(orderId);
+    }
+
+    /// <summary>Changes an attempt that is still open. One that was settled meanwhile stays as it is.</summary>
+    private void ChangeAttempt(long orderId, string attemptId, Action<PaymentAttempt> change) => store.Transaction(() =>
+    {
+        var order = FindById(orderId);
+        var attempt = order.Payments.First(a => a.Id == attemptId);
+        if (attempt.Status != AttemptStatus.Open) return;
+        change(attempt);
+        store.UpdateOrder(order);
+    });
+
+    /// <summary>
+    /// Work on an order's payments runs one request at a time: starting, settling, cancelling and refunding. So a doubled
+    /// return cannot confirm a payment twice, and two refunds cannot send the same money back twice.
+    /// </summary>
+    private async Task<T> OneAtATime<T>(long orderId, Func<Task<T>> work)
+    {
+        Turn turn;
+        lock (turns)
+        {
+            if (!turns.TryGetValue(orderId, out var waiting)) turns[orderId] = waiting = new Turn();
+            turn = waiting;
+            turn.Users++;
+        }
+        await turn.Gate.WaitAsync();
+        try
+        {
+            return await work();
+        }
+        finally
+        {
+            turn.Gate.Release();
+            lock (turns)
+                if (--turn.Users == 0) turns.Remove(orderId);
+        }
+    }
+
+    private sealed class Turn
+    {
+        public SemaphoreSlim Gate { get; } = new(1, 1);
+        public int Users { get; set; }
+    }
+
+    /// <summary>Sends back what is due. What a provider cannot send back stays "refund due" for staff. Call it inside OneAtATime.</summary>
     private async Task Refund(long orderId)
     {
         foreach (var attempt in FindById(orderId).Payments.Where(a => a.Status == AttemptStatus.RefundDue))

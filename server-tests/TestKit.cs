@@ -27,6 +27,9 @@ public sealed class StandIn(bool test = false) : IPaymentProvider
     public RefundOutcome RefundOutcome { get; set; } = RefundOutcome.Done;
     public bool StartFails { get; set; }
 
+    /// <summary>How long Confirm takes, so that tests can send requests while one is being answered.</summary>
+    public TimeSpan ConfirmTakes { get; set; }
+
     public Task<Started> Start(StartRequest request, CancellationToken cancel = default)
     {
         if (StartFails) throw new HttpRequestException("No answer from the provider");
@@ -38,6 +41,7 @@ public sealed class StandIn(bool test = false) : IPaymentProvider
     {
         lock (Hints) Hints.Add(hint);
         await Task.Yield();
+        if (ConfirmTakes > TimeSpan.Zero) await Task.Delay(ConfirmTakes, cancel);
         return Answer();
     }
 
@@ -53,6 +57,11 @@ public sealed class TestShop : IDisposable
 {
     public static readonly User Admin = new(1, "admin@example.com", "Shop admin", Role.Admin);
     public static readonly User Shopper = new(2, "shopper@example.com", "Rahim Uddin", Role.Customer);
+
+    /// <summary>A shopper's address and the shop's return addresses, as the pay route makes them.</summary>
+    public static readonly PaymentContext Context = new(
+        "203.0.113.7",
+        token => ($"https://shop.example/api/payments/{token}/return", $"https://shop.example/api/payments/{token}/cancel"));
 
     public Database Db { get; } = new(":memory:");
     public Store Store { get; }

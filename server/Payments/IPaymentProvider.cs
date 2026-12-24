@@ -52,3 +52,6 @@ public interface IPaymentProvider
 
 /// <summary>Where providers send shoppers back to, worked out from the request.</summary>
 public sealed record PaymentContext(string Ip, Func<string, (string ReturnUrl, string CancelUrl)> Urls);
+
+/// <summary>A provider answered, but not with what was asked for. The message goes to the log, so it never holds a key or token.</summary>
+public sealed class ProviderException(string message) : Exception(message);

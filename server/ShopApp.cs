@@ -43,11 +43,25 @@ public static class ShopApp
 
         var db = new Database(settings.DatabasePath);
         var store = new Store(db);
+        var time = clock ?? TimeProvider.System;
+        var paymentClient = Providers.Client();
+        Dictionary<PaymentMethod, IPaymentProvider> providers;
+        try
+        {
+            providers = Providers.Connect(settings, paymentClient, db, time);
+        }
+        catch
+        {
+            // Keys missing or unreadable: the server does not start, and leaves nothing open.
+            paymentClient.Dispose();
+            db.Dispose();
+            throw;
+        }
         builder.Services.AddSingleton(settings);
         builder.Services.AddSingleton(db);
         builder.Services.AddSingleton(store);
-        builder.Services.AddSingleton(clock ?? TimeProvider.System);
-        builder.Services.AddSingleton<IReadOnlyDictionary<PaymentMethod, IPaymentProvider>>(new Dictionary<PaymentMethod, IPaymentProvider>());
+        builder.Services.AddSingleton(time);
+        builder.Services.AddSingleton<IReadOnlyDictionary<PaymentMethod, IPaymentProvider>>(providers);
         builder.Services.AddSingleton<ShopService>();
         builder.Services.AddSingleton<Uploads>();
         builder.Services.AddSingleton<SecurityLog>();
@@ -59,11 +73,12 @@ public static class ShopApp
 
         var app = builder.Build();
         app.Lifetime.ApplicationStopped.Register(db.Dispose);
+        app.Lifetime.ApplicationStopped.Register(paymentClient.Dispose);
         Setup.Prepare(db, store, app.Logger);
         Setup.FirstAdmin(db, app.Services.GetRequiredService<Passwords>(), settings, console ?? Console.Out);
+        foreach (var line in Providers.Describe(providers, settings)) app.Logger.LogInformation("{Payments}", line);
 
         var flood = app.Services.GetRequiredService<FloodProtection>();
-        var time = app.Services.GetRequiredService<TimeProvider>();
         var policy = Headers.ContentPolicy(settings, ClientFolder());
         var https = settings.PublicUrl?.StartsWith("https://", StringComparison.OrdinalIgnoreCase) == true;
 
@@ -119,15 +134,19 @@ public static class ShopApp
         return app;
     }
 
-    /// <summary>Each minute: forgets old counts, unanswered robot checks, ended sessions and old log lines.</summary>
-    public static Task Upkeep(IServiceProvider services)
+    /// <summary>
+    /// Each minute: forgets old counts, unanswered robot checks, ended sessions and old log lines, then asks about
+    /// payments whose shopper never came back and cancels orders left unpaid. The quick work goes first, as a slow
+    /// provider can hold up the rest.
+    /// </summary>
+    public static async Task Upkeep(IServiceProvider services)
     {
         services.GetRequiredService<FloodProtection>().Sweep();
         services.GetRequiredService<LoginGuard>().Sweep();
         services.GetRequiredService<Captcha>().Sweep();
         services.GetRequiredService<AccountService>().Sweep();
         services.GetRequiredService<SecurityLog>().Sweep();
-        return Task.CompletedTask;
+        await services.GetRequiredService<ShopService>().SettleUnpaid();
     }
 
     private static void MapShop(RouteGroupBuilder api)
@@ -154,6 +173,26 @@ public static class ShopApp
         api.MapGet("/orders/{token}", (string token, ShopService shop) => shop.OrderByToken(token));
         api.MapPost("/orders/{token}/cancel", (string token, ShopService shop) => shop.CancelByCustomer(token));
         api.MapGet("/my/orders", (HttpContext context, ShopService shop) => shop.MyOrders(CurrentUser(context)));
+
+        // Payments: diagram 05. Each of these may ask a provider, so they share the payments limit.
+        api.MapPost("/orders/{token}/pay", async (string token, HttpContext context, ShopService shop) =>
+            await shop.StartPayment(token, PayInput.Read(await Body(context.Request)), ReturnAddresses(context))).Limited(RouteLimit.Payments);
+        api.MapPost("/orders/{token}/check", (string token, ShopService shop) => shop.CheckPayment(token)).Limited(RouteLimit.Payments);
+        // The provider's page sends the shopper's browser here. What it says is only a hint; the page then shows the order.
+        api.MapGet("/payments/{token}/return", async (string token, HttpContext context, ShopService shop) =>
+            Results.Redirect($"/order/{(await shop.PaymentReturned(token, ReturnQuery.Read(context.Request.Query))).Token}")).Limited(RouteLimit.Payments);
+        api.MapGet("/payments/{token}/cancel", async (string token, HttpContext context, ShopService shop) =>
+            Results.Redirect($"/order/{(await shop.PaymentReturned(token, ReturnQuery.Read(context.Request.Query), cancelled: true)).Token}")).Limited(RouteLimit.Payments);
+        // The pretend payment page. Without the pretend provider, as in production, it finds nothing to finish.
+        api.MapPost("/test-payments/{token}", async (string token, HttpContext context, ShopService shop) =>
+            await shop.FinishTestPayment(token, TestPaymentInput.Read(await Body(context.Request)))).Limited(RouteLimit.Payments);
+    }
+
+    /// <summary>Where providers send the shopper back: the shop's public address, or the one this request came to.</summary>
+    private static PaymentContext ReturnAddresses(HttpContext context)
+    {
+        var site = context.RequestServices.GetRequiredService<Settings>().PublicUrl ?? $"{context.Request.Scheme}://{context.Request.Host}";
+        return new PaymentContext(Ip(context), token => ($"{site}/api/payments/{token}/return", $"{site}/api/payments/{token}/cancel"));
     }
 
     private static void MapAccounts(RouteGroupBuilder api)

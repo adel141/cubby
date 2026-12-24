@@ -228,6 +228,30 @@ public sealed record OrderInput(CartItem[] Items, string? Coupon, string Email, 
     }
 }
 
+/// <summary>POST /api/orders/:token/pay, as payInput in core/schemas.ts.</summary>
+public static class PayInput
+{
+    public static PaymentMethod Read(JsonElement body) => Inputs.Method(new Inputs.Fields(body)["method"]);
+}
+
+/// <summary>POST /api/test-payments/:token: the shopper's answer on the pretend payment page.</summary>
+public static class TestPaymentInput
+{
+    public static bool Read(JsonElement body) => Inputs.Bool(new Inputs.Fields(body)["approve"]);
+}
+
+/// <summary>
+/// GET /api/payments/:token/return. Whoever sends it can write anything here, so it is only a hint for ShopService.
+/// The first value of each name is kept, and only what a provider could have sent.
+/// </summary>
+public static class ReturnQuery
+{
+    public static IReadOnlyDictionary<string, string> Read(IQueryCollection query) =>
+        query.Where(pair => pair.Key.Length <= 40 && pair.Value.Count > 0 && pair.Value[0] is { Length: <= 300 })
+            .Take(20)
+            .ToDictionary(pair => pair.Key, pair => pair.Value[0]!, StringComparer.Ordinal);
+}
+
 /// <summary>GET /api/products</summary>
 public sealed record CatalogueQuery(string? Search, Category? Category, string Sort, bool InStock)
 {
