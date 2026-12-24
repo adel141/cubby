@@ -1,6 +1,7 @@
 # How the Cubby shop is built
 
-Eight UML diagrams. The code follows them, and [AGENTS.md](../AGENTS.md) tells coding agents to keep the two in step.
+Eight UML diagrams. The code follows them: a change to classes, tables, order states or the checkout flow updates the
+matching diagram in the same commit.
 The sources are PlantUML files in [uml/](uml/), each starting with `!include _style.puml`. The pictures below are the
 SVG exports; PNG exports are in [uml/png/](uml/png/).
 

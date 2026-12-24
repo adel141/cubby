@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const vite = fileURLToPath(new URL('../node_modules/vite/bin/vite.js', import.meta.url));
+/** @param {string} command @param {string[]} args */
 const run = (command, args) => execFileSync(command, args, { cwd: root, stdio: 'inherit' });
 
 rmSync(new URL('../out', import.meta.url), { recursive: true, force: true });

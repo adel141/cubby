@@ -1,0 +1,391 @@
+{
+  "products": [
+    {
+      "slug": "curve-sofa",
+      "name": "Curve velvet sofa",
+      "category": "furniture",
+      "priceCents": 6850000,
+      "featured": true,
+      "active": true,
+      "description": "A long, low sofa that bends around the conversation. Dense foam under short-pile velvet, on slim metal legs.",
+      "details": [
+        "Seats three",
+        "219 x 102 x 79 cm",
+        "Cotton velvet over hardwood",
+        "Two-person delivery"
+      ],
+      "model": "/models/curve-sofa.glb",
+      "variants": [
+        {
+          "name": "Navy",
+          "color": "#1d3c78",
+          "stock": 6,
+          "images": [
+            "/products/curve-sofa-navy-1.webp",
+            "/products/curve-sofa-navy-2.webp"
+          ]
+        },
+        {
+          "name": "Champagne",
+          "color": "#a58f78",
+          "stock": 4,
+          "images": [
+            "/products/curve-sofa-champagne-1.webp",
+            "/products/curve-sofa-champagne-2.webp"
+          ]
+        },
+        {
+          "name": "Pink",
+          "color": "#d9a7a0",
+          "stock": 3,
+          "images": [
+            "/products/curve-sofa-pink-1.webp",
+            "/products/curve-sofa-pink-2.webp"
+          ]
+        }
+      ]
+    },
+    {
+      "slug": "glide-runner",
+      "name": "Glide runner",
+      "category": "accessories",
+      "priceCents": 485000,
+      "featured": true,
+      "active": true,
+      "description": "A light knit runner with a cushioned sole. Pull tabs at the heel and tongue make it quick to get into.",
+      "details": [
+        "Breathable knit upper",
+        "Foam midsole",
+        "Weighs 240 g",
+        "Sizes 38 to 45, chosen by phone after ordering"
+      ],
+      "model": "/models/glide-runner.glb",
+      "variants": [
+        {
+          "name": "Midnight",
+          "color": "#1579b5",
+          "stock": 22,
+          "images": [
+            "/products/glide-runner-midnight-1.webp",
+            "/products/glide-runner-midnight-2.webp"
+          ]
+        },
+        {
+          "name": "Beach",
+          "color": "#c39393",
+          "stock": 15,
+          "images": [
+            "/products/glide-runner-beach-1.webp",
+            "/products/glide-runner-beach-2.webp"
+          ]
+        },
+        {
+          "name": "Street",
+          "color": "#3c3c40",
+          "stock": 0,
+          "images": [
+            "/products/glide-runner-street-1.webp",
+            "/products/glide-runner-street-2.webp"
+          ]
+        }
+      ]
+    },
+    {
+      "slug": "summit-watch",
+      "name": "Summit chronograph",
+      "category": "accessories",
+      "priceCents": 1290000,
+      "featured": true,
+      "active": true,
+      "description": "A heavy-duty watch with both hands and a digital display. The case is built to be knocked about.",
+      "details": [
+        "Steel case",
+        "Water-resistant to 100 m",
+        "Date, alarm and stopwatch",
+        "One year warranty"
+      ],
+      "model": "/models/summit-watch.glb",
+      "variants": [
+        {
+          "name": "Gold",
+          "color": "#c9a24a",
+          "stock": 8,
+          "images": [
+            "/products/summit-watch-gold-1.webp",
+            "/products/summit-watch-gold-2.webp"
+          ]
+        },
+        {
+          "name": "White",
+          "color": "#eeeeec",
+          "stock": 11,
+          "images": [
+            "/products/summit-watch-white-1.webp",
+            "/products/summit-watch-white-2.webp"
+          ]
+        },
+        {
+          "name": "Red",
+          "color": "#b3262a",
+          "stock": 5,
+          "images": [
+            "/products/summit-watch-red-1.webp",
+            "/products/summit-watch-red-2.webp"
+          ]
+        }
+      ]
+    },
+    {
+      "slug": "lounge-chair",
+      "name": "Lounge chair",
+      "category": "furniture",
+      "priceCents": 2190000,
+      "featured": true,
+      "active": true,
+      "description": "A wide armless chair with a tufted back. Low enough to sink into, firm enough to get out of.",
+      "details": [
+        "Velvet over moulded foam",
+        "Solid wood legs",
+        "40 cm seat height"
+      ],
+      "model": "/models/lounge-chair.glb",
+      "variants": [
+        {
+          "name": "Mango",
+          "color": "#e8702a",
+          "stock": 9,
+          "images": [
+            "/products/lounge-chair-mango-1.webp",
+            "/products/lounge-chair-mango-2.webp"
+          ]
+        },
+        {
+          "name": "Peacock",
+          "color": "#0b8078",
+          "stock": 7,
+          "images": [
+            "/products/lounge-chair-peacock-1.webp",
+            "/products/lounge-chair-peacock-2.webp"
+          ]
+        }
+      ]
+    },
+    {
+      "slug": "barn-light",
+      "name": "Copper barn light",
+      "category": "lighting",
+      "priceCents": 640000,
+      "featured": true,
+      "active": true,
+      "description": "A wall light in brushed copper that will darken with age. The arm swivels to point the light where you want it.",
+      "details": [
+        "Solid copper shade",
+        "Takes one E27 bulb, not included",
+        "26 cm tall",
+        "Fixing screws in the box"
+      ],
+      "model": "/models/barn-light.glb",
+      "variants": [
+        {
+          "name": "Copper",
+          "color": "#b8734f",
+          "stock": 14,
+          "images": [
+            "/products/barn-light-copper-1.webp",
+            "/products/barn-light-copper-2.webp"
+          ]
+        }
+      ]
+    },
+    {
+      "slug": "garden-teacup",
+      "name": "Garden teacup and saucer",
+      "category": "home",
+      "priceCents": 125000,
+      "featured": false,
+      "active": true,
+      "description": "Fine porcelain with a grey floral print and a gold rim. Thin enough to see the light through.",
+      "details": [
+        "220 ml",
+        "Bone porcelain",
+        "Hand wash only"
+      ],
+      "model": "/models/garden-teacup.glb",
+      "variants": [
+        {
+          "name": "Ivory",
+          "color": "#e9dfcb",
+          "stock": 40,
+          "images": [
+            "/products/garden-teacup-ivory-1.webp",
+            "/products/garden-teacup-ivory-2.webp"
+          ]
+        }
+      ]
+    },
+    {
+      "slug": "glass-lamp",
+      "name": "Glass globe lamp",
+      "category": "lighting",
+      "priceCents": 890000,
+      "featured": true,
+      "active": true,
+      "description": "A drum shade over a clear glass globe. It throws a soft light down onto the table and keeps the glare off your eyes.",
+      "details": [
+        "Hand-blown glass base",
+        "Takes one E27 bulb, not included",
+        "48 cm tall",
+        "Two-pin plug"
+      ],
+      "model": "/models/glass-lamp.glb",
+      "variants": [
+        {
+          "name": "Umber",
+          "color": "#5a463c",
+          "stock": 12,
+          "images": [
+            "/products/glass-lamp-umber-1.webp",
+            "/products/glass-lamp-umber-2.webp"
+          ]
+        }
+      ]
+    },
+    {
+      "slug": "silk-pouf",
+      "name": "Silk floor pouf",
+      "category": "furniture",
+      "priceCents": 560000,
+      "featured": false,
+      "active": true,
+      "description": "A round floor cushion gathered by hand into a single button. Works as a seat, a footrest or a side table for a tray.",
+      "details": [
+        "Silk blend cover",
+        "61 cm across",
+        "Removable cover"
+      ],
+      "model": "/models/silk-pouf.glb",
+      "variants": [
+        {
+          "name": "Plum",
+          "color": "#7a2346",
+          "stock": 18,
+          "images": [
+            "/products/silk-pouf-plum-1.webp",
+            "/products/silk-pouf-plum-2.webp"
+          ]
+        }
+      ]
+    },
+    {
+      "slug": "aviator-glasses",
+      "name": "Aviator sunglasses",
+      "category": "accessories",
+      "priceCents": 320000,
+      "featured": false,
+      "active": true,
+      "description": "A thin metal frame with dark lenses, for days when the sun comes at you from every side.",
+      "details": [
+        "UV400 lenses",
+        "Spring hinges",
+        "Hard case included"
+      ],
+      "model": "/models/aviator-glasses.glb",
+      "variants": [
+        {
+          "name": "Black",
+          "color": "#1c1c1e",
+          "stock": 26,
+          "images": [
+            "/products/aviator-glasses-black-1.webp",
+            "/products/aviator-glasses-black-2.webp"
+          ]
+        }
+      ]
+    },
+    {
+      "slug": "potted-plant",
+      "name": "Caladium in clay pot",
+      "category": "home",
+      "priceCents": 185000,
+      "featured": true,
+      "active": true,
+      "description": "A leafy caladium, already potted in terracotta. Give it bright shade and water when the top of the soil is dry.",
+      "details": [
+        "About 80 cm tall with pot",
+        "Terracotta pot with drainage",
+        "Care card included"
+      ],
+      "model": "/models/potted-plant.glb",
+      "variants": [
+        {
+          "name": "Clay",
+          "color": "#b5653f",
+          "stock": 16,
+          "images": [
+            "/products/potted-plant-clay-1.webp",
+            "/products/potted-plant-clay-2.webp"
+          ]
+        }
+      ]
+    },
+    {
+      "slug": "orbit-speaker",
+      "name": "Orbit speaker",
+      "category": "home",
+      "priceCents": 745000,
+      "featured": false,
+      "active": true,
+      "description": "A round portable speaker with a radio, a handle and real buttons. Loud enough for a rooftop.",
+      "details": [
+        "Bluetooth, FM and AUX",
+        "10 hour battery",
+        "USB-C charging"
+      ],
+      "model": "/models/orbit-speaker.glb",
+      "variants": [
+        {
+          "name": "Black",
+          "color": "#232326",
+          "stock": 13,
+          "images": [
+            "/products/orbit-speaker-black-1.webp",
+            "/products/orbit-speaker-black-2.webp"
+          ]
+        }
+      ]
+    },
+    {
+      "slug": "trail-bottle",
+      "name": "Trail bottle",
+      "category": "accessories",
+      "priceCents": 145000,
+      "featured": false,
+      "active": true,
+      "description": "A steel bottle in a grippy sleeve. It keeps water cold through a working day.",
+      "details": [
+        "600 ml",
+        "Double-wall stainless steel",
+        "Leakproof screw cap"
+      ],
+      "model": "/models/trail-bottle.glb",
+      "variants": [
+        {
+          "name": "Lime",
+          "color": "#b9b34a",
+          "stock": 4,
+          "images": [
+            "/products/trail-bottle-lime-1.webp",
+            "/products/trail-bottle-lime-2.webp"
+          ]
+        }
+      ]
+    }
+  ],
+  "coupons": [
+    {
+      "code": "BOX10",
+      "percentOff": 10,
+      "minSubtotalCents": 300000
+    }
+  ]
+}

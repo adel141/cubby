@@ -18,6 +18,8 @@ data/
 
 # Tools fetched for exporting the diagrams
 docs/uml/plantuml.jar
+AGENTS.md
+CLAUDE.md
 
 # Editors and the operating system
 .vs/

@@ -1,12 +1,12 @@
 # Milestones
 
 The shop is built in nine milestones. Each one ends in a commit that builds and passes its tests, and is pushed
-before the next one starts. The design is in [UML.md](UML.md) and the rules are in [AGENTS.md](../AGENTS.md).
+before the next one starts. The design is in [UML.md](UML.md).
 
 | | Milestone | Status |
 | --- | --- | --- |
 | 1 | [Groundwork: design, docs, assets and tools](#1-groundwork) | Done |
-| 2 | [Shop rules shared with the demo (`core/`)](#2-shop-rules-shared-with-the-demo) | To do |
+| 2 | [Shop rules shared with the demo (`core/`)](#2-shop-rules-shared-with-the-demo) | Done |
 | 3 | [Server: catalogue, prices and orders](#3-server-catalogue-prices-and-orders) | To do |
 | 4 | [Accounts and security](#4-accounts-and-security) | To do |
 | 5 | [Payments with bKash and Nagad](#5-payments-with-bkash-and-nagad) | To do |
@@ -18,7 +18,7 @@ before the next one starts. The design is in [UML.md](UML.md) and the rules are 
 ## 1. Groundwork
 
 - The eight UML diagrams as PlantUML sources in `docs/uml/`, with SVG and PNG exports, and `docs/UML.md`.
-- `README.md`, `AGENTS.md`, `CLAUDE.md`, `CREDITS.md` and this plan.
+- `README.md`, `CREDITS.md` and this plan.
 - Sample pictures and 3D models in `client/public/`.
 - `package.json` with every command in the agent guide, TypeScript and Vite settings, `.env.example`.
 
@@ -27,7 +27,8 @@ Check: `java -jar plantuml.jar -checkonly 0*.puml` in `docs/uml/` passes.
 ## 2. Shop rules shared with the demo
 
 `core/`: types, prices, delivery, districts, order states, input checks with zod, the sample products and coupon in
-`seed.json`, and the shop rules in TypeScript for the demo, which has no server. Diagrams 02, 06 and 07.
+`seed.json`, and the shop rules in TypeScript for the demo, which has no server. The `ShopApi` contract in
+`client/src/api/types.ts`, which the server adapter and the demo both fulfil. Diagrams 02, 06 and 07.
 
 Check: `npm run typecheck` and `npm test`.
 
@@ -60,7 +61,7 @@ Check: `npm run test:server` (ProviderTests against stand-ins).
 
 React pages in red and black with the loading page and the lamp switch: home, shop with search and filters,
 product, cart, checkout with the robot check, order tracking and cancelling, the pretend payment page, accounts and
-credits. `ShopApi` with the HTTP adapter.
+credits. The HTTP adapter for `ShopApi`.
 
 Check: `npm run typecheck`, `npm test`, and a walk through the shop at 390px and 720px.
 

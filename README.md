@@ -95,12 +95,12 @@ Lost the phone with the codes? On the server, run `dotnet out/Cubby.dll two-step
 ## Before selling for real
 
 Replace the sample products and pictures, and add order emails or SMS and password reset.
-Cards are not included. `AGENTS.md` lists what is not built yet.
+Cards are not included. Also not built yet: smaller staff roles, live-tested bKash and Nagad, VAT rules, and Turnstile
+tried with real keys.
 
 ## Design
 
-UML diagrams are in [docs/UML.md](docs/UML.md). `AGENTS.md` is the guide for Claude and other coding agents;
-`CLAUDE.md` loads it for Claude Code. The order the shop was built in is in [docs/MILESTONES.md](docs/MILESTONES.md).
+UML diagrams are in [docs/UML.md](docs/UML.md). The order the shop was built in is in [docs/MILESTONES.md](docs/MILESTONES.md).
 
 ## Pictures and 3D models
 
