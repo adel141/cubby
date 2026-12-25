@@ -265,7 +265,7 @@ export interface SecurityInfo {
   events: SecurityEvent[];
 }
 
-export type CaptchaPurpose = 'checkout' | 'register' | 'login';
+export type CaptchaPurpose = 'checkout' | 'register' | 'sign-in';
 
 /** "I am not a robot": puzzles for the shop's own check, or Cloudflare Turnstile when the server has its keys. */
 export type Challenge =

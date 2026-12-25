@@ -10,7 +10,7 @@ before the next one starts. The design is in [UML.md](UML.md).
 | 3 | [Server: catalogue, prices and orders](#3-server-catalogue-prices-and-orders) | Done |
 | 4 | [Accounts and security](#4-accounts-and-security) | Done |
 | 5 | [Payments with bKash and Nagad](#5-payments-with-bkash-and-nagad) | Done |
-| 6 | [Shop pages](#6-shop-pages) | To do |
+| 6 | [Shop pages](#6-shop-pages) | Done |
 | 7 | [3D views and the lamp](#7-3d-views-and-the-lamp) | To do |
 | 8 | [Admin area](#8-admin-area) | To do |
 | 9 | [One-file demo and release checks](#9-one-file-demo-and-release-checks) | To do |
@@ -67,6 +67,9 @@ product, cart, checkout with the robot check, order tracking and cancelling, the
 credits. The HTTP adapter for `ShopApi`.
 
 Check: `npm run typecheck`, `npm test`, and a walk through the shop at 390px and 720px.
+
+Until milestone 7 the landing page and products show their pictures, which stay as the fallback for browsers without
+WebGL.
 
 ## 7. 3D views and the lamp
 

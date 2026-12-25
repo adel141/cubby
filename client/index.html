@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="en-GB">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Cubby</title>
+    <meta name="description" content="Furniture, lighting and small good things, delivered across Bangladesh." />
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%23d1121f'/%3E%3Cpath fill='none' stroke='%23fff' stroke-width='4' d='M22 11a8 8 0 1 0 0 10'/%3E%3C/svg%3E" />
+    <!--
+      The content policy allows only these two inline tags, by their fingerprints, which the server reads when it
+      starts. Restart the server after a build that changes either of them.
+    -->
+    <script>
+      // Before anything is drawn: the last choice of light or dark, or else what the device or page is set to.
+      (function (root) {
+        var saved = null;
+        try { saved = localStorage.getItem('cubby-lamp'); } catch (e) {}
+        var dark = root.dataset.theme ? root.dataset.theme === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches;
+        root.dataset.lamp = saved || (dark ? 'off' : 'on');
+      })(document.documentElement);
+    </script>
+    <style>
+      /* The loading page shows before any script arrives. Its colours are copies of those at the top of styles.css. */
+      #splash {
+        --box: #17171a;
+        --below: #fff;
+        --bar: #fff;
+        --wide: clamp(260px, 44vw, 560px);
+        --part: 0.05;
+        position: fixed;
+        inset: 0;
+        z-index: 20;
+        display: grid;
+        place-content: center;
+        justify-items: center;
+        gap: 64px;
+        background: #d1121f;
+        color: #fff;
+        font: 600 18px/1 'Anek Bangla Variable', system-ui, sans-serif;
+        /* If the shop never starts, the page underneath still shows after a while. */
+        animation: splash-leave 0s 15s forwards;
+      }
+      [data-lamp='off'] #splash {
+        --box: #c4111d;
+        --below: #2b2b30;
+        --bar: #c4111d;
+        background: #0c0c0e;
+      }
+      #splash .boxes {
+        position: relative;
+        width: var(--wide);
+        height: calc(var(--wide) * 0.44);
+      }
+      #splash .boxes > * {
+        position: absolute;
+        inset: 0;
+        display: grid;
+        place-items: center;
+      }
+      #splash .under {
+        background: var(--below);
+        animation: splash-under 1.7s ease-in-out infinite alternate;
+      }
+      #splash .over {
+        background: var(--box);
+        font-size: calc(var(--wide) * 0.22);
+        font-weight: 750;
+        letter-spacing: -0.03em;
+        animation: splash-over 1.7s ease-in-out infinite alternate;
+      }
+      #splash .bar {
+        width: var(--wide);
+        height: 10px;
+        background: #ffffff38;
+      }
+      #splash .bar i {
+        display: block;
+        height: 100%;
+        background: var(--bar);
+        transform: scaleX(var(--part));
+        transform-origin: 0;
+        transition: transform 0.35s;
+      }
+      #splash p {
+        display: flex;
+        justify-content: space-between;
+        width: var(--wide);
+        margin: -46px 0 0;
+      }
+      #splash.done {
+        translate: 0 -100%;
+        transition: translate 0.6s cubic-bezier(0.7, 0, 0.2, 1) 0.25s;
+      }
+      @keyframes splash-under {
+        from { translate: 7px 7px; }
+        to { translate: 26px 26px; }
+      }
+      @keyframes splash-over {
+        from { translate: 6px 6px; }
+        to { translate: -6px -6px; }
+      }
+      @keyframes splash-leave {
+        to { visibility: hidden; }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        #splash .under,
+        #splash .over {
+          animation: none;
+        }
+        #splash.done {
+          translate: none;
+          opacity: 0;
+          transition: opacity 0.2s;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div id="splash" role="status">
+      <div class="boxes" aria-hidden="true"><span class="under"></span><span class="over">Cubby</span></div>
+      <div class="bar" aria-hidden="true"><i></i></div>
+      <p><span>Loading the shop</span> <output aria-hidden="true">5%</output></p>
+    </div>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

@@ -344,7 +344,7 @@ public sealed class ProviderTests : IDisposable
         Assert.Equal($"https://sandbox.payment.bkash.com/?paymentId={cancelledPayment.Id}&hash=abc", first.GetProperty("redirectUrl").GetString());
         Assert.Equal($"{server.Origin}/api/payments/{token}/return", cancelledPayment.Created["callbackURL"]);
         var back = await browser.Get($"/api/payments/{token}/return?paymentID={cancelledPayment.Id}&status=cancel&signature=abc&apiVersion=1.2.0-beta");
-        Assert.Equal((HttpStatusCode.Redirect, $"/order/{token}"), (back.StatusCode, back.Headers.Location?.OriginalString));
+        Assert.Equal((HttpStatusCode.Redirect, $"/order/{token}?from=payment"), (back.StatusCode, back.Headers.Location?.OriginalString));
         Assert.Equal("awaiting_payment", (await (await browser.Get($"/api/orders/{token}")).Read()).GetProperty("status").GetString());
 
         // The shopper tries again and pays.
@@ -353,7 +353,7 @@ public sealed class ProviderTests : IDisposable
         Assert.Equal(Answers.Amount(order.GetProperty("totalCents").GetInt64()), payment.Created["amount"]);
         bkash.Authorise(payment.Id);
         back = await browser.Get($"/api/payments/{token}/return?paymentID={payment.Id}&status=success&signature=abc&apiVersion=1.2.0-beta");
-        Assert.Equal((HttpStatusCode.Redirect, $"/order/{token}"), (back.StatusCode, back.Headers.Location?.OriginalString));
+        Assert.Equal((HttpStatusCode.Redirect, $"/order/{token}?from=payment"), (back.StatusCode, back.Headers.Location?.OriginalString));
         var paid = await (await browser.Get($"/api/orders/{token}")).Read();
         Assert.Equal(
             ("placed", "paid", $"TRX{payment.Id[^4..]}"),

@@ -178,15 +178,18 @@ public static class ShopApp
         api.MapPost("/orders/{token}/pay", async (string token, HttpContext context, ShopService shop) =>
             await shop.StartPayment(token, PayInput.Read(await Body(context.Request)), ReturnAddresses(context))).Limited(RouteLimit.Payments);
         api.MapPost("/orders/{token}/check", (string token, ShopService shop) => shop.CheckPayment(token)).Limited(RouteLimit.Payments);
-        // The provider's page sends the shopper's browser here. What it says is only a hint; the page then shows the order.
+        // The provider's page sends the shopper's browser here. What it says is only a hint; the page then shows the
+        // order, and says whether the payment arrived.
         api.MapGet("/payments/{token}/return", async (string token, HttpContext context, ShopService shop) =>
-            Results.Redirect($"/order/{(await shop.PaymentReturned(token, ReturnQuery.Read(context.Request.Query))).Token}")).Limited(RouteLimit.Payments);
+            BackToOrder(await shop.PaymentReturned(token, ReturnQuery.Read(context.Request.Query)))).Limited(RouteLimit.Payments);
         api.MapGet("/payments/{token}/cancel", async (string token, HttpContext context, ShopService shop) =>
-            Results.Redirect($"/order/{(await shop.PaymentReturned(token, ReturnQuery.Read(context.Request.Query), cancelled: true)).Token}")).Limited(RouteLimit.Payments);
+            BackToOrder(await shop.PaymentReturned(token, ReturnQuery.Read(context.Request.Query), cancelled: true))).Limited(RouteLimit.Payments);
         // The pretend payment page. Without the pretend provider, as in production, it finds nothing to finish.
         api.MapPost("/test-payments/{token}", async (string token, HttpContext context, ShopService shop) =>
             await shop.FinishTestPayment(token, TestPaymentInput.Read(await Body(context.Request)))).Limited(RouteLimit.Payments);
     }
+
+    private static IResult BackToOrder(PublicOrder order) => Results.Redirect($"/order/{order.Token}?from=payment");
 
     /// <summary>Where providers send the shopper back: the shop's public address, or the one this request came to.</summary>
     private static PaymentContext ReturnAddresses(HttpContext context)
