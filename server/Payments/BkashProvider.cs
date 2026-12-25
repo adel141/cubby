@@ -15,13 +15,15 @@ public sealed record BkashKeys(string AppKey, string AppSecret, string Username,
 /// bKash Tokenized Checkout, without an agreement: the shopper pays on bKash's page each time.
 /// bKash takes the money when execute is called. It is called only when the shopper came back with success while the
 /// order still waits, and never twice for one payment: when its answer is lost, the payment is queried instead.
-/// The request formats come from open-source client libraries, not bKash's own documents, and have run only against
-/// the stand-in in ProviderTests. Try them with sandbox keys before going live.
+/// The requests follow bKash's v2 documents at developer.bka.sh, and have run only against the stand-in in
+/// ProviderTests. Try them with sandbox keys from bKash before going live.
 /// </summary>
 public sealed class BkashProvider(BkashKeys keys, Uri baseUrl, HttpClient http, Database db, TimeProvider clock) : IPaymentProvider
 {
-    public const string SandboxUrl = "https://tokenized.sandbox.bka.sh/v1.2.0-beta/";
-    public const string LiveUrl = "https://tokenized.pay.bka.sh/v1.2.0-beta/";
+    public const string SandboxUrl = "https://tokenized.sandbox.bka.sh/v2/";
+
+    /// <summary>bKash's documents give live addresses as https://(service).pay.bka.sh. Check it with bKash when they send the live keys.</summary>
+    public const string LiveUrl = "https://tokenized.pay.bka.sh/v2/";
 
     /// <summary>The row in provider_tokens. bKash limits how often a shop may sign in, so the token outlives restarts.</summary>
     private const string TokenName = "bkash";
@@ -43,9 +45,9 @@ public sealed class BkashProvider(BkashKeys keys, Uri baseUrl, HttpClient http, 
 
     public async Task<Started> Start(StartRequest request, CancellationToken cancel = default)
     {
-        var answer = await Call("tokenized/checkout/create", new()
+        var answer = await Call("tokenized-checkout/payment/create", new()
         {
-            ["mode"] = "0011",
+            // bKash fills in the wallet number on its page.
             ["payerReference"] = request.Customer.Phone,
             ["callbackURL"] = request.ReturnUrl,
             ["amount"] = Amount(request.Cents),
@@ -53,7 +55,7 @@ public sealed class BkashProvider(BkashKeys keys, Uri baseUrl, HttpClient http, 
             ["intent"] = "sale",
             ["merchantInvoiceNumber"] = request.Id,
         }, "create", cancel);
-        return new Started(Field(answer, "paymentID", "bKash create"), Field(answer, "bkashURL", "bKash create"));
+        return new Started(Field(answer, "paymentId", "bKash create"), Field(answer, "bkashURL", "bKash create"));
     }
 
     public async Task<PaymentResult> Confirm(string reference, ReturnHint hint, CancellationToken cancel = default)
@@ -63,7 +65,7 @@ public sealed class BkashProvider(BkashKeys keys, Uri baseUrl, HttpClient http, 
         // The shopper left bKash's page without paying. Without execute no money moved, and none will.
         if (hint == ReturnHint.Failed) return PaymentResult.Failed;
         if (!FirstExecute(reference)) return state;
-        var answer = await Call("tokenized/checkout/execute", new() { ["paymentID"] = reference }, "execute", cancel, check: false);
+        var answer = await Call("tokenized-checkout/payment/execute", new() { ["paymentId"] = reference }, "execute", cancel, check: false);
         if (Completed(answer) is { } paid) return paid;
         // bKash refused, perhaps because an earlier execute went through: ask what became of the payment.
         var after = await Query(reference, cancel);
@@ -74,31 +76,33 @@ public sealed class BkashProvider(BkashKeys keys, Uri baseUrl, HttpClient http, 
     {
         if (request.Reference is null || request.TransactionId is null)
             throw new ProviderException("A bKash refund needs the payment's id and its transaction id.");
-        var answer = await Call("tokenized/checkout/payment/refund", new()
+        // bKash refuses more than what is left to refund, so a refund cannot be sent twice.
+        var answer = await Call("tokenized-checkout/refund/payment/transaction", new()
         {
-            ["paymentID"] = request.Reference,
-            ["trxID"] = request.TransactionId,
-            ["amount"] = Amount(request.Cents),
+            ["paymentId"] = request.Reference,
+            ["trxId"] = request.TransactionId,
+            ["refundAmount"] = Amount(request.Cents),
             ["sku"] = "order",
             ["reason"] = "Refund",
         }, "refund", cancel);
-        return Text(answer, "transactionStatus") == "Completed"
+        return Text(answer, "refundTransactionStatus") == "Completed"
             ? RefundOutcome.Done
-            : throw new ProviderException($"bKash refund answered {Text(answer, "transactionStatus") ?? "without a status"}.");
+            : throw new ProviderException($"bKash refund answered {Text(answer, "refundTransactionStatus") ?? "without a status"}.");
     }
 
     /// <summary>Asks what became of a payment. Asking moves no money.</summary>
     private async Task<PaymentResult> Query(string reference, CancellationToken cancel)
     {
-        var answer = await Call("tokenized/checkout/payment/status", new() { ["paymentID"] = reference }, "query", cancel);
+        var answer = await Call("tokenized-checkout/query/payment", new() { ["paymentId"] = reference }, "query", cancel);
         if (Completed(answer) is { } paid) return paid;
+        // bKash documents "Initiated" for a payment not yet made, cancelled or failed alike. Without execute, no money moves.
         return Text(answer, "transactionStatus") is "Failed" or "Cancelled" or "Expired" or "Declined"
             ? PaymentResult.Failed
             : PaymentResult.Pending;
     }
 
     private static PaymentResult? Completed(JsonElement answer) =>
-        Succeeded(answer) && Text(answer, "transactionStatus") == "Completed" && Text(answer, "trxID") is { Length: > 0 } transaction
+        Refusal(answer) is null && Text(answer, "transactionStatus") == "Completed" && Text(answer, "trxId") is { Length: > 0 } transaction
             ? PaymentResult.Paid(transaction, Cents(Field(answer, "amount", "bKash")))
             : null;
 
@@ -114,27 +118,39 @@ public sealed class BkashProvider(BkashKeys keys, Uri baseUrl, HttpClient http, 
     {
         var token = await IdToken(cancel);
         using var request = new HttpRequestMessage(HttpMethod.Post, new Uri(baseUrl, path)) { Content = JsonContent.Create(body) };
+        // bKash's samples send the token as it came, without "Bearer".
         request.Headers.TryAddWithoutValidation("Authorization", token);
-        request.Headers.TryAddWithoutValidation("X-APP-Key", keys.AppKey);
+        request.Headers.TryAddWithoutValidation("X-App-Key", keys.AppKey);
         request.Headers.Accept.ParseAdd("application/json");
         using var response = await http.SendAsync(request, cancel);
-        if (response.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden)
-        {
-            // The token was refused, so the next call signs in afresh.
-            db.Run($"DELETE FROM provider_tokens WHERE name = {TokenName}");
-            throw new ProviderException($"bKash refused the shop's token at {step}.");
-        }
-        if (!response.IsSuccessStatusCode) throw new ProviderException($"bKash {step} answered HTTP {(int)response.StatusCode}.");
+        if (response.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden) throw TokenRefused(step);
         var answer = await Read(response, $"bKash {step}", cancel);
-        if (check && !Succeeded(answer)) throw new ProviderException($"bKash {step} answered {Status(answer)}.");
+        if (Refusal(answer) is { } refusal)
+        {
+            if (refusal.Contains("token", StringComparison.OrdinalIgnoreCase)) throw TokenRefused(step);
+            if (check) throw new ProviderException($"bKash {step} answered {refusal}.");
+        }
+        else if (!response.IsSuccessStatusCode) throw new ProviderException($"bKash {step} answered HTTP {(int)response.StatusCode}.");
         return answer;
     }
 
-    private static bool Succeeded(JsonElement answer) => Text(answer, "statusCode") == "0000";
+    /// <summary>The token was refused, so the next call signs in afresh.</summary>
+    private ProviderException TokenRefused(string step)
+    {
+        db.Run($"DELETE FROM provider_tokens WHERE name = {TokenName}");
+        return new ProviderException($"bKash refused the shop's token at {step}.");
+    }
 
-    /// <summary>bKash's code and message, such as "2001 Invalid App Key". They hold no keys.</summary>
-    private static string Status(JsonElement answer) =>
-        $"{Text(answer, "statusCode") ?? Text(answer, "errorCode") ?? "no status"} {Text(answer, "statusMessage") ?? Text(answer, "errorMessage")}".Trim();
+    /// <summary>
+    /// bKash's code and message when it refused, such as "2001 Invalid App Key", or null when it did not. Payments answer
+    /// with externalCode and errorMessageEn, sign-in with statusCode and statusMessage. They hold no keys.
+    /// </summary>
+    private static string? Refusal(JsonElement answer)
+    {
+        var code = Text(answer, "externalCode") ?? Text(answer, "errorCode") ?? (Text(answer, "statusCode") is { } status and not "0000" ? status : null);
+        var message = Text(answer, "errorMessageEn") ?? Text(answer, "errorMessage") ?? (code is null ? null : Text(answer, "statusMessage"));
+        return code is null && message is null ? null : $"{code ?? "no code"} {message}".Trim();
+    }
 
     private sealed record Token(string Id, string Refresh, long RefreshUntil);
 
@@ -176,7 +192,7 @@ public sealed class BkashProvider(BkashKeys keys, Uri baseUrl, HttpClient http, 
     {
         var body = new Dictionary<string, string> { ["app_key"] = keys.AppKey, ["app_secret"] = keys.AppSecret };
         if (old is not null) body["refresh_token"] = old.Refresh;
-        var path = old is null ? "tokenized/checkout/token/grant" : "tokenized/checkout/token/refresh";
+        var path = old is null ? "tokenized-checkout/auth/grant-token" : "tokenized-checkout/auth/refresh-token";
         using var request = new HttpRequestMessage(HttpMethod.Post, new Uri(baseUrl, path)) { Content = JsonContent.Create(body) };
         request.Headers.TryAddWithoutValidation("username", keys.Username);
         request.Headers.TryAddWithoutValidation("password", keys.Password);
@@ -186,7 +202,7 @@ public sealed class BkashProvider(BkashKeys keys, Uri baseUrl, HttpClient http, 
         if (Text(answer, "id_token") is not { Length: > 0 } id)
             return old is not null
                 ? null
-                : throw new ProviderException($"bKash refused the shop's sign-in: {(response.IsSuccessStatusCode ? Status(answer) : $"HTTP {(int)response.StatusCode}")}.");
+                : throw new ProviderException($"bKash refused the shop's sign-in: {Refusal(answer) ?? $"HTTP {(int)response.StatusCode}"}.");
         var lasts = long.TryParse(Text(answer, "expires_in"), out var seconds) && seconds > 0 ? TimeSpan.FromSeconds(seconds) : TimeSpan.FromHours(1);
         var refresh = Text(answer, "refresh_token");
         var token = old is null

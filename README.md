@@ -55,16 +55,21 @@ Put these in `.env`, then restart the server.
 
 | | bKash | Nagad |
 | --- | --- | --- |
-| Ask for | A merchant account with Tokenized Checkout | A merchant account with online payment (API) |
+| Ask for | Sandbox keys for Tokenized Checkout, then a merchant account with it | A merchant account with online payment (API) |
 | You receive | App key, app secret, username, password | Merchant ID, and Nagad's public key |
 | You also need | | A key pair: you give Nagad your public key and keep the private one |
 | Tell them | Your website address | Your website address and server IP, which Nagad must allow |
 
 1. Set `PUBLIC_URL` to your shop's `https://` address.
 2. Start with sandbox keys and `PAYMENTS_LIVE=false`. Try paying, declining, closing the page, and cancelling after payment.
+   On bKash's sandbox page, bKash's [demo page](https://merchantdemo.sandbox.bka.sh/tokenized-checkout/version/v2) gives a
+   test wallet: 01770618575, code 123456, PIN 12121.
 3. Put in the live keys, set `PAYMENTS_LIVE=true`, and make one small real purchase and refund.
 
-This code has been tested against stand-in servers only, so do not skip step 2.
+bKash's requests follow its Tokenized Checkout v2 documents at [developer.bka.sh](https://developer.bka.sh). bKash gives
+live addresses as `https://(service).pay.bka.sh`, so the shop uses `https://tokenized.pay.bka.sh/v2/`: check that with
+bKash when they send the live keys. Nagad's requests come from open-source client libraries. Both have been tested
+against stand-in servers only, so do not skip step 2.
 Refund Nagad payments in Nagad's merchant panel, then press "Mark refunded" in the admin.
 
 ## Put it online

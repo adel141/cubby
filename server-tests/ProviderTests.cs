@@ -16,8 +16,9 @@ using Microsoft.Extensions.Logging;
 namespace Cubby.Tests;
 
 /// <summary>
-/// bKash and Nagad against stand-ins, which answer as the open-source client libraries describe the real services.
-/// Passing here does not show that the real sandboxes agree: try them with sandbox keys before going live.
+/// bKash and Nagad against stand-ins. bKash's answers as its v2 documents at developer.bka.sh show them, Nagad's as
+/// open-source client libraries describe it. Passing here does not show that the real sandboxes agree: try them with
+/// sandbox keys before going live.
 /// </summary>
 public sealed class ProviderTests : IDisposable
 {
@@ -51,11 +52,10 @@ public sealed class ProviderTests : IDisposable
         await using var fake = await FakeBkash.Start();
         var started = await Bkash(fake).Start(Request());
         var payment = Assert.Single(fake.Payments.Values);
-        Assert.Equal(new Started(payment.Id, $"https://sandbox.payment.bkash.com/?paymentId={payment.Id}&hash=abc"), started);
+        Assert.Equal(new Started(payment.Id, $"https://sandbox.payment.bkash.com/?paymentId={payment.Id}&hash=abc&mode=0011&apiVersion=v2/"), started);
         Assert.Equal(
             new Dictionary<string, string>
             {
-                ["mode"] = "0011",
                 ["payerReference"] = "01712345678",
                 ["callbackURL"] = "https://shop.example/api/payments/order-token/return",
                 ["amount"] = "1250.50",
@@ -169,19 +169,23 @@ public sealed class ProviderTests : IDisposable
         var started = await bkash.Start(Request());
         fake.Authorise(started.Reference);
         var paid = await bkash.Confirm(started.Reference, ReturnHint.Success);
+        var wrong = await Assert.ThrowsAsync<ProviderException>(() => bkash.Refund(new RefundRequest(started.Reference, "TRX-WRONG", 125050)));
+        Assert.Equal("bKash refund answered 2077 Invalid TrxID.", wrong.Message);
         Assert.Equal(RefundOutcome.Done, await bkash.Refund(new RefundRequest(started.Reference, paid.TransactionId, 125050)));
         Assert.Equal(
             new Dictionary<string, string>
             {
-                ["paymentID"] = started.Reference,
-                ["trxID"] = paid.TransactionId!,
-                ["amount"] = "1250.50",
+                ["paymentId"] = started.Reference,
+                ["trxId"] = paid.TransactionId!,
+                ["refundAmount"] = "1250.50",
                 ["sku"] = "order",
                 ["reason"] = "Refund",
             },
             Assert.Single(fake.Refunds));
-        var refused = await Assert.ThrowsAsync<ProviderException>(() => bkash.Refund(new RefundRequest(started.Reference, "TRX-WRONG", 125050)));
-        Assert.Equal("bKash refund answered 2071 Invalid transaction ID.", refused.Message);
+        // bKash refuses more than is left to refund, so the money cannot go back twice.
+        var again = await Assert.ThrowsAsync<ProviderException>(() => bkash.Refund(new RefundRequest(started.Reference, paid.TransactionId, 125050)));
+        Assert.Equal("bKash refund answered 2072 Refund amount not valid.", again.Message);
+        Assert.Single(fake.Refunds);
     }
 
     [Fact]
@@ -190,7 +194,7 @@ public sealed class ProviderTests : IDisposable
         await using var fake = await FakeBkash.Start();
         var wrong = new BkashProvider(FakeBkash.Keys with { AppSecret = "not-the-secret" }, fake.Address, http, db, clock);
         var refused = await Assert.ThrowsAsync<ProviderException>(() => wrong.Start(Request()));
-        Assert.Equal("bKash refused the shop's sign-in: 2079 Invalid username or password.", refused.Message);
+        Assert.Equal("bKash refused the shop's sign-in: 9999 Invalid or unrecognized access credentials.", refused.Message);
         Assert.DoesNotContain("not-the-secret", refused.Message);
     }
 
@@ -341,9 +345,9 @@ public sealed class ProviderTests : IDisposable
         // The shopper closes bKash's page: nothing is taken, and the order waits.
         var first = await (await browser.Post($"/api/orders/{token}/pay", new { method = "bkash" })).Read();
         var cancelledPayment = Assert.Single(bkash.Payments.Values);
-        Assert.Equal($"https://sandbox.payment.bkash.com/?paymentId={cancelledPayment.Id}&hash=abc", first.GetProperty("redirectUrl").GetString());
+        Assert.Equal($"https://sandbox.payment.bkash.com/?paymentId={cancelledPayment.Id}&hash=abc&mode=0011&apiVersion=v2/", first.GetProperty("redirectUrl").GetString());
         Assert.Equal($"{server.Origin}/api/payments/{token}/return", cancelledPayment.Created["callbackURL"]);
-        var back = await browser.Get($"/api/payments/{token}/return?paymentID={cancelledPayment.Id}&status=cancel&signature=abc&apiVersion=1.2.0-beta");
+        var back = await browser.Get($"/api/payments/{token}/return?paymentID={cancelledPayment.Id}&status=cancel&signature=abc");
         Assert.Equal((HttpStatusCode.Redirect, $"/order/{token}?from=payment"), (back.StatusCode, back.Headers.Location?.OriginalString));
         Assert.Equal("awaiting_payment", (await (await browser.Get($"/api/orders/{token}")).Read()).GetProperty("status").GetString());
 
@@ -352,7 +356,7 @@ public sealed class ProviderTests : IDisposable
         var payment = bkash.Payments.Values.Single(p => p.Id != cancelledPayment.Id);
         Assert.Equal(Answers.Amount(order.GetProperty("totalCents").GetInt64()), payment.Created["amount"]);
         bkash.Authorise(payment.Id);
-        back = await browser.Get($"/api/payments/{token}/return?paymentID={payment.Id}&status=success&signature=abc&apiVersion=1.2.0-beta");
+        back = await browser.Get($"/api/payments/{token}/return?paymentID={payment.Id}&status=success&signature=abc");
         Assert.Equal((HttpStatusCode.Redirect, $"/order/{token}?from=payment"), (back.StatusCode, back.Headers.Location?.OriginalString));
         var paid = await (await browser.Get($"/api/orders/{token}")).Read();
         Assert.Equal(
@@ -400,7 +404,7 @@ public sealed class StandInSite : IAsyncDisposable
     }
 }
 
-/// <summary>Plays bKash Tokenized Checkout: sign-in, renewal, create, execute, query and refund.</summary>
+/// <summary>Plays bKash Tokenized Checkout v2 as its documents show it: sign-in, renewal, create, execute, query and refund.</summary>
 public sealed class FakeBkash : IAsyncDisposable
 {
     public static readonly BkashKeys Keys = new("app-key", "app-secret", "shop-user", "shop-pass");
@@ -419,6 +423,7 @@ public sealed class FakeBkash : IAsyncDisposable
         public bool Authorised { get; set; }
         public string? Transaction { get; set; }
         public int Executes { get; set; }
+        public long RefundedCents { get; set; }
     }
 
     public int Grants { get; private set; }
@@ -430,7 +435,7 @@ public sealed class FakeBkash : IAsyncDisposable
 
     public Dictionary<string, Payment> Payments { get; } = [];
     public List<Dictionary<string, string>> Refunds { get; } = [];
-    public Uri Address => new(site!.Address, "v1.2.0-beta/");
+    public Uri Address => new(site!.Address, "v2/");
 
     public static async Task<FakeBkash> Start()
     {
@@ -455,31 +460,31 @@ public sealed class FakeBkash : IAsyncDisposable
 
     private void Map(WebApplication app)
     {
-        const string root = "/v1.2.0-beta/tokenized/checkout/";
-        app.MapPost(root + "token/grant", async (HttpContext context) =>
+        const string root = "/v2/tokenized-checkout/";
+        app.MapPost(root + "auth/grant-token", async (HttpContext context) =>
         {
             var body = await StandInSite.Body(context);
             lock (gate)
             {
                 if (context.Request.Headers["username"] != Keys.Username || context.Request.Headers["password"] != Keys.Password
                     || body.GetValueOrDefault("app_key") != Keys.AppKey || body.GetValueOrDefault("app_secret") != Keys.AppSecret)
-                    return Results.Json(Refused("2079", "Invalid username or password"));
+                    return Results.Json(new Dictionary<string, string> { ["statusCode"] = "9999", ["statusMessage"] = "Invalid or unrecognized access credentials" });
                 Grants++;
                 return Results.Json(NewToken());
             }
         });
-        app.MapPost(root + "token/refresh", async (HttpContext context) =>
+        app.MapPost(root + "auth/refresh-token", async (HttpContext context) =>
         {
             var body = await StandInSite.Body(context);
             lock (gate)
             {
                 if (RefuseRefresh || body.GetValueOrDefault("refresh_token") != refreshToken || body.GetValueOrDefault("app_secret") != Keys.AppSecret)
-                    return Results.Json(Refused("2079", "Invalid refresh token"));
+                    return Results.Json(new Dictionary<string, string> { ["statusCode"] = "9999", ["statusMessage"] = "System error" });
                 Refreshes++;
                 return Results.Json(NewToken());
             }
         });
-        app.MapPost(root + "create", async (HttpContext context) =>
+        app.MapPost(root + "payment/create", async (HttpContext context) =>
         {
             var body = await StandInSite.Body(context);
             lock (gate)
@@ -487,31 +492,35 @@ public sealed class FakeBkash : IAsyncDisposable
                 if (!SignedIn(context)) return Results.StatusCode(StatusCodes.Status401Unauthorized);
                 var id = $"TR0011{Payments.Count + 1:D4}";
                 Payments[id] = new Payment { Id = id, Created = body };
+                var back = body["callbackURL"];
                 return Results.Json(new Dictionary<string, string>
                 {
-                    ["statusCode"] = "0000",
-                    ["statusMessage"] = "Successful",
-                    ["paymentID"] = id,
-                    ["bkashURL"] = $"https://sandbox.payment.bkash.com/?paymentId={id}&hash=abc",
-                    ["callbackURL"] = body["callbackURL"],
+                    ["paymentId"] = id,
+                    ["bkashURL"] = $"https://sandbox.payment.bkash.com/?paymentId={id}&hash=abc&mode=0011&apiVersion=v2/",
+                    ["callbackURL"] = back,
+                    ["successCallbackURL"] = $"{back}?paymentID={id}&status=success&signature=sig",
+                    ["failureCallbackURL"] = $"{back}?paymentID={id}&status=failure&signature=sig",
+                    ["cancelledCallbackURL"] = $"{back}?paymentID={id}&status=cancel&signature=sig",
                     ["amount"] = body["amount"],
                     ["intent"] = "sale",
                     ["currency"] = "BDT",
+                    ["paymentCreateTime"] = "2026-03-01T12:00:00:000 GMT+0600",
                     ["transactionStatus"] = "Initiated",
                     ["merchantInvoiceNumber"] = body["merchantInvoiceNumber"],
+                    ["signature"] = "sig",
                 });
             }
         });
-        app.MapPost(root + "execute", async (HttpContext context) =>
+        app.MapPost(root + "payment/execute", async (HttpContext context) =>
         {
             var body = await StandInSite.Body(context);
             lock (gate)
             {
                 if (!SignedIn(context)) return Results.StatusCode(StatusCodes.Status401Unauthorized);
-                var payment = Payments[body["paymentID"]];
+                var payment = Payments[body["paymentId"]];
                 payment.Executes++;
-                if (payment.Status == "Completed") return Results.Json(Refused("2117", "Payment execution already been called before"));
-                if (!payment.Authorised) return Results.Json(Refused("2056", "Invalid Payment State"));
+                if (payment.Status == "Completed") return Refused("payment_already_completed", "2062", "The payment has already been completed");
+                if (!payment.Authorised) return Refused("invalid_payment_state", "2056", "Invalid Payment State");
                 payment.Status = "Completed";
                 payment.Transaction = $"TRX{payment.Id[^4..]}";
                 if (LoseNextExecute)
@@ -523,41 +532,48 @@ public sealed class FakeBkash : IAsyncDisposable
                 return Results.Json(State(payment));
             }
         });
-        app.MapPost(root + "payment/status", async (HttpContext context) =>
+        app.MapPost(root + "query/payment", async (HttpContext context) =>
         {
             var body = await StandInSite.Body(context);
             lock (gate)
             {
                 if (!SignedIn(context)) return Results.StatusCode(StatusCodes.Status401Unauthorized);
-                return Results.Json(Payments.TryGetValue(body["paymentID"], out var payment) ? State(payment) : Refused("2006", "Invalid Payment ID"));
+                return Payments.TryGetValue(body["paymentId"], out var payment)
+                    ? Results.Json(State(payment))
+                    : Refused("invalid_payment_id", "2002", "Invalid Payment ID");
             }
         });
-        app.MapPost(root + "payment/refund", async (HttpContext context) =>
+        app.MapPost(root + "refund/payment/transaction", async (HttpContext context) =>
         {
             var body = await StandInSite.Body(context);
             lock (gate)
             {
                 if (!SignedIn(context)) return Results.StatusCode(StatusCodes.Status401Unauthorized);
-                var payment = Payments[body["paymentID"]];
-                if (payment.Transaction != body["trxID"]) return Results.Json(Refused("2071", "Invalid transaction ID"));
+                var payment = Payments[body["paymentId"]];
+                if (payment.Transaction != body["trxId"]) return Refused("invalid_trx_id", "2077", "Invalid TrxID");
+                var cents = Answers.Cents(body["refundAmount"]);
+                if (payment.RefundedCents + cents > Answers.Cents(payment.Created["amount"]))
+                    return Refused("refund_amount_exceed_payment_amount", "2072", "Refund amount not valid");
+                payment.RefundedCents += cents;
                 Refunds.Add(body);
                 return Results.Json(new Dictionary<string, string>
                 {
-                    ["statusCode"] = "0000",
-                    ["statusMessage"] = "Successful",
-                    ["originalTrxID"] = payment.Transaction,
-                    ["refundTrxID"] = $"RF{payment.Transaction}",
-                    ["transactionStatus"] = "Completed",
-                    ["amount"] = body["amount"],
+                    ["originalTrxId"] = payment.Transaction,
+                    ["refundTrxId"] = $"RF{payment.Transaction}",
+                    ["refundTransactionStatus"] = "Completed",
+                    ["originalTrxAmount"] = payment.Created["amount"],
+                    ["refundAmount"] = body["refundAmount"],
                     ["currency"] = "BDT",
-                    ["charge"] = "0.00",
+                    ["completedTime"] = "2026-03-01T12:30:00:000 GMT+0600",
+                    ["sku"] = body["sku"],
+                    ["reason"] = body["reason"],
                 });
             }
         });
     }
 
     private bool SignedIn(HttpContext context) =>
-        context.Request.Headers.Authorization == idToken && context.Request.Headers["X-APP-Key"] == Keys.AppKey;
+        context.Request.Headers.Authorization == idToken && context.Request.Headers["X-App-Key"] == Keys.AppKey;
 
     private Dictionary<string, object> NewToken()
     {
@@ -575,23 +591,28 @@ public sealed class FakeBkash : IAsyncDisposable
         };
     }
 
-    private static Dictionary<string, string> Refused(string code, string message) => new() { ["statusCode"] = code, ["statusMessage"] = message };
+    /// <summary>A refusal as bKash's documents show it. They do not say which HTTP status comes with one.</summary>
+    private static IResult Refused(string internalCode, string code, string message) => Results.Json(
+        new Dictionary<string, string?> { ["internalCode"] = internalCode, ["externalCode"] = code, ["errorMessageEn"] = message, ["errorMessageBn"] = null },
+        statusCode: StatusCodes.Status400BadRequest);
 
     private static Dictionary<string, string> State(Payment payment)
     {
         var state = new Dictionary<string, string>
         {
-            ["statusCode"] = "0000",
-            ["statusMessage"] = "Successful",
-            ["paymentID"] = payment.Id,
-            ["mode"] = "0011",
+            ["paymentId"] = payment.Id,
+            ["verificationStatus"] = payment.Authorised ? "Complete" : "Incomplete",
             ["amount"] = payment.Created["amount"],
             ["currency"] = "BDT",
             ["intent"] = "sale",
             ["merchantInvoice"] = payment.Created["merchantInvoiceNumber"],
             ["transactionStatus"] = payment.Status,
         };
-        if (payment.Transaction is not null) state["trxID"] = payment.Transaction;
+        if (payment.Transaction is not null)
+        {
+            state["trxId"] = payment.Transaction;
+            state["maxRefundableAmount"] = Answers.Amount(Answers.Cents(payment.Created["amount"]) - payment.RefundedCents);
+        }
         return state;
     }
 }
