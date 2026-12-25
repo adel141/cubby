@@ -13,7 +13,7 @@ before the next one starts. The design is in [UML.md](UML.md).
 | 6 | [Shop pages](#6-shop-pages) | Done |
 | 7 | [3D views and the lamp](#7-3d-views-and-the-lamp) | Done |
 | 8 | [Admin area](#8-admin-area) | Done |
-| 9 | [One-file demo and release checks](#9-one-file-demo-and-release-checks) | To do |
+| 9 | [One-file demo and release checks](#9-one-file-demo-and-release-checks) | Done |
 
 ## 1. Groundwork
 
@@ -91,5 +91,9 @@ Built before milestone 7, which then put the turning model in the product editor
 
 The demo adapter that runs `core/` in the browser with sample orders, `npm run build:demo`, `npm run publish`, and the
 full set of checks from the agent guide.
+
+The demo keeps its pages in memory, so it also works opened straight from a folder. Its sign-in offers the two sample
+accounts, its footer says it is a demo, and its admin area says the orders are made-up samples. The build leaves the
+demo out of the real shop, and the server calls out of the demo.
 
 Check: `npm run test:server`, `npm run typecheck`, `npm test`, `npm run build`, `npm run build:demo`.

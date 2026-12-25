@@ -1,4 +1,5 @@
 import { NavLink, Outlet } from 'react-router';
+import { DEMO } from '../../api';
 import { EmptyPanel, Loading } from '../../components/Pieces';
 import { useSession } from '../../state/session';
 import { useTitle } from '../../state/shop';
@@ -58,6 +59,9 @@ export function AdminArea() {
         ))}
       </nav>
       <div>
+        {DEMO && (
+          <p className="sample">The orders and customers here are made-up samples. Changes last until you reload.</p>
+        )}
         <Outlet />
       </div>
     </div>

@@ -4,7 +4,7 @@ import { formatMoney } from '../../../core/config';
 import { ShopError } from '../../../core/errors';
 import { STATUS_NAMES } from '../../../core/orderStatus';
 import type { User } from '../../../core/types';
-import { api } from '../api';
+import { api, DEMO } from '../api';
 import type { CaptchaAnswer } from '../api/types';
 import { Captcha } from '../components/Captcha';
 import { PasswordPanel, PASSWORD_HINT } from '../components/PasswordPanel';
@@ -14,10 +14,30 @@ import { errorText, useLoad } from '../state/load';
 import { useSession } from '../state/session';
 import { useTitle } from '../state/shop';
 
+/** The demo has no real accounts, so its sign-in lets the visitor be the sample customer or the sample staff member. */
+function DemoAccounts() {
+  const { setUser } = useSession();
+  const pick = (email: string) => () => api.login({ email, password: 'demo' }, null).then(setUser);
+  return (
+    <section className="panel empty deep">
+      <h1>Choose a demo account</h1>
+      <p>The real shop has email and password accounts. Here you can step into either role.</p>
+      <div className="buttons">
+        <button type="button" onClick={pick('customer@demo.example')}>
+          Continue as customer
+        </button>
+        <button type="button" onClick={pick('admin@demo.example')}>
+          Continue as admin
+        </button>
+      </div>
+    </section>
+  );
+}
+
 /**
  * Signing in, or making an account. A new account always does the robot check; signing in asks for it only after wrong
  * passwords, and for the code from an authenticator app when the account has two-step sign-in. The server decides both.
- * The staff area shows it too, with its own first line.
+ * The staff area shows it too, with its own first line. The demo offers its two sample accounts instead.
  */
 export function SignIn({ intro = 'Sign in to see your orders.' }: { intro?: string }) {
   const { setUser } = useSession();
@@ -28,6 +48,7 @@ export function SignIn({ intro = 'Sign in to see your orders.' }: { intro?: stri
   const [answer, setAnswer] = useState<CaptchaAnswer>(null);
   const [round, setRound] = useState(0);
   const robotCheck = making || need.captcha;
+  if (DEMO) return <DemoAccounts />;
 
   return (
     <section className="panel empty deep">

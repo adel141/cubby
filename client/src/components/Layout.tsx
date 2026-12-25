@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router';
 import { formatMoney } from '../../../core/config';
 import { CATEGORIES } from '../../../core/types';
-import { api } from '../api';
+import { api, DEMO } from '../api';
 import { CATEGORY_NAMES } from '../names';
 import { hideSplash } from '../splash';
 import { useCart } from '../state/cart';
@@ -88,7 +88,11 @@ export function Layout() {
         <div>
           <h2>{shop.name}</h2>
           <p>Furniture, lighting and good small things for the home.</p>
-          {methods?.some((option) => option.test) && <p>Payments here are pretend, so no money moves.</p>}
+          {DEMO ? (
+            <p>This is a demo. Products are samples and payments are pretend.</p>
+          ) : (
+            methods?.some((option) => option.test) && <p>Payments here are pretend, so no money moves.</p>
+          )}
           {shop.phone && <a href={`tel:${shop.phone.replace(/[^+\d]/g, '')}`}>{shop.phone}</a>}
           {shop.email && <a href={`mailto:${shop.email}`}>{shop.email}</a>}
         </div>

@@ -33,6 +33,15 @@ A `data/` folder from the earlier Node.js version does not work with this one. M
 - Sign in as the admin and open Admin. **Dashboard** shows sales, orders, best sellers, low stock and refunds to send.
   Orders, Products and Customers have search. The **control panel** has shop settings, coupons, staff and security.
 
+## The one-file demo
+
+`npm run build:demo` puts the whole shop in one file, `demo/index.html`, with the sample pictures and models in folders
+beside it. It needs no server: the shop's rules run in the page, with made-up orders and pretend payments. There are no
+real accounts, so its sign-in offers the sample customer and the sample admin. Changes last until the page is reloaded.
+
+Opened straight from a folder, it shows pictures instead of 3D, as browsers do not load models from files on disk. Put
+the `demo` folder on any web host to see the 3D.
+
 ## Make it yours
 
 - Name, notice, delivery prices, limits, ways to pay: Admin, Shop settings. No code needed.
