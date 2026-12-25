@@ -11,7 +11,7 @@ before the next one starts. The design is in [UML.md](UML.md).
 | 4 | [Accounts and security](#4-accounts-and-security) | Done |
 | 5 | [Payments with bKash and Nagad](#5-payments-with-bkash-and-nagad) | Done |
 | 6 | [Shop pages](#6-shop-pages) | Done |
-| 7 | [3D views and the lamp](#7-3d-views-and-the-lamp) | To do |
+| 7 | [3D views and the lamp](#7-3d-views-and-the-lamp) | Done |
 | 8 | [Admin area](#8-admin-area) | Done |
 | 9 | [One-file demo and release checks](#9-one-file-demo-and-release-checks) | To do |
 
@@ -68,15 +68,15 @@ credits. The HTTP adapter for `ShopApi`.
 
 Check: `npm run typecheck`, `npm test`, and a walk through the shop at 390px and 720px.
 
-Until milestone 7 the landing page and products show their pictures, which stay as the fallback for browsers without
-WebGL.
+The pictures came first: since milestone 7 they show while a model loads, and stay for browsers without WebGL.
 
 ## 7. 3D views and the lamp
 
 three.js loaded only when needed: the five landing rooms that the camera walks through, the product viewer, the
 shared renderer for product cards, colour variants, and lamps that switch with dark mode.
 
-Check: the pages work with and without WebGL, and with reduced motion.
+Check: the pages work with and without WebGL, and with reduced motion, at 390px and 720px. Frames are drawn only
+while something changes, and views free their renderers when they close.
 
 ## 8. Admin area
 
@@ -85,8 +85,7 @@ models, customers, shop settings, coupons, staff and security.
 
 Check: `npm run typecheck` and a walk through every admin page.
 
-Built before milestone 7, so until then the product editor shows the main picture where the 3D model will turn, and
-says when a product has a model.
+Built before milestone 7, which then put the turning model in the product editor.
 
 ## 9. One-file demo and release checks
 

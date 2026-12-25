@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { CATEGORIES, type Category, type ProductInput } from '../../../../core/types';
 import { api } from '../../api';
+import { Model3D } from '../../components/Model3D';
 import { EmptyPanel, Field, Loading, Picture, Problem } from '../../components/Pieces';
 import { CATEGORY_NAMES } from '../../names';
 import { errorText, useLoad } from '../../state/load';
@@ -235,10 +236,13 @@ function ProductEditor({ initial }: { initial: ProductInput }) {
       <aside>
         {first.images[0] && (
           <div className="tile">
-            <Picture path={first.images[0]} alt="Main picture" />
+            {product.model ? (
+              <Model3D path={product.model} picture={first.images[0]} colour={first.name} name={product.name} />
+            ) : (
+              <Picture path={first.images[0]} alt="Main picture" />
+            )}
           </div>
         )}
-        {product.model && <p>This product has a 3D model.</p>}
         <div className="pictures">
           <label className="button quiet">
             {product.model ? 'Replace 3D model' : 'Add a 3D model'}

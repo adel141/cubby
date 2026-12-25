@@ -3,6 +3,7 @@ import { Link, useParams } from 'react-router';
 import { formatMoney } from '../../../core/config';
 import type { Product as ProductData, ShopSettings } from '../../../core/types';
 import { api } from '../api';
+import { Model3D } from '../components/Model3D';
 import { methodList } from '../components/Payment';
 import { EmptyPanel, Loading, Picture, Stepper } from '../components/Pieces';
 import { ProductCard } from '../components/ProductCard';
@@ -16,13 +17,16 @@ const deliveryLine = (shop: ShopSettings) =>
 
 const stockLine = (stock: number) => (stock === 0 ? 'Sold out in this colour' : stock <= 5 ? `Only ${stock} left` : 'In stock');
 
-/** The pictures of the chosen colour and the box to buy it from. */
+/** The model and pictures of the chosen colour, and the box to buy it from. */
 function Buy({ product }: { product: ProductData }) {
   const cart = useCart();
   const { shop } = useShop();
   const { data: methods } = useLoad(() => api.paymentMethods(), []);
   const [variant, setVariant] = useState(product.variants.find((each) => each.stock > 0) ?? product.variants[0]);
-  const [picture, setPicture] = useState(0);
+  // The model shows first when there is one. If it cannot be shown, the pictures take over.
+  const [model, setModel] = useState(product.model);
+  const [picture, setPicture] = useState(model ? -1 : 0);
+  const inModel = picture === -1;
   const [qty, setQty] = useState(1);
   const [added, setAdded] = useState(false);
   const inCart = cart.items.find((item) => item.variantId === variant.id)?.qty ?? 0;
@@ -32,17 +36,35 @@ function Buy({ product }: { product: ProductData }) {
     <div className="product-page">
       <div className="gallery">
         <div className="tile">
-          <Picture path={variant.images[picture] ?? variant.images[0]} alt={`${product.name} in ${variant.name}`} />
+          {model && inModel ? (
+            <Model3D
+              path={model}
+              picture={variant.images[0]}
+              colour={variant.name}
+              name={product.name}
+              onFail={() => {
+                setModel(null);
+                setPicture(0);
+              }}
+            />
+          ) : (
+            <Picture path={variant.images[picture] ?? variant.images[0]} alt={`${product.name} in ${variant.name}`} />
+          )}
         </div>
-        {variant.images.length > 1 && (
+        {(model || variant.images.length > 1) && (
           <div className="views" role="group" aria-label="Views">
+            {model && (
+              <button type="button" className="view-3d" aria-pressed={inModel} onClick={() => setPicture(-1)}>
+                3D
+              </button>
+            )}
             {variant.images.map((path, index) => (
               <button
                 key={path}
                 type="button"
                 className="tile"
                 aria-label={`Picture ${index + 1}`}
-                aria-pressed={picture === index}
+                aria-pressed={!inModel && picture === index}
                 onClick={() => setPicture(index)}
               >
                 <Picture path={path} />
@@ -68,7 +90,7 @@ function Buy({ product }: { product: ProductData }) {
                 onChange={() => {
                   setVariant(each);
                   setQty(1);
-                  setPicture(0);
+                  if (!inModel) setPicture(0);
                   setAdded(false);
                 }}
               />

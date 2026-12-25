@@ -1,17 +1,21 @@
-import { useEffect } from 'react';
-import { Link } from 'react-router';
-import { CATEGORIES, type Category } from '../../../core/types';
+import { useEffect, useRef, useState } from 'react';
+import { Link, useNavigate } from 'react-router';
+import { formatMoney } from '../../../core/config';
+import { CATEGORIES, type Category, type Product } from '../../../core/types';
 import { api } from '../api';
 import { Loading, Picture, Problem } from '../components/Pieces';
 import { ProductCard } from '../components/ProductCard';
 import { CATEGORY_NAMES } from '../names';
-import { hideSplash } from '../splash';
+import { hideSplash, showProgress } from '../splash';
 import { switchLamp, useLamp } from '../state/lamp';
 import { useLoad } from '../state/load';
 import { useShop, useTitle } from '../state/shop';
+import type { Landing } from '../three/landing';
 
 // The landing page: five rooms in a row, the first a welcome and then one for each category, in the order of
-// CATEGORIES. Each room has its words here and a picture.
+// CATEGORIES. The words are here; what stands in each room is in ROOMS in three/landing.ts, in the same order.
+// The camera walks along the rooms as the page scrolls. Until the first room is ready, and for good when there is
+// no WebGL, a capture of it shows instead, and each category room gets a picture.
 
 const ROOM_WORDS: Record<Category, { title: string; text: string; picture: string }> = {
   furniture: {
@@ -36,18 +40,69 @@ const ROOM_WORDS: Record<Category, { title: string; text: string; picture: strin
   },
 };
 
-function Rooms() {
+function Rooms({ products }: { products?: Product[] }) {
+  const section = useRef<HTMLElement>(null);
+  const canvas = useRef<HTMLCanvasElement>(null);
+  const label = useRef<HTMLParagraphElement>(null);
+  const navigate = useNavigate();
+  const [state, setState] = useState<'loading' | 'ready' | 'flat'>('loading');
+  const [hover, setHover] = useState<{ slug: string; isLamp: boolean } | null>(null);
   const lampOn = useLamp();
   const lamp = lampOn ? 'on' : 'off';
-  useEffect(() => hideSplash(), []);
+  const hovered = products?.find((product) => product.slug === hover?.slug);
+
+  useEffect(() => {
+    let cancelled = false;
+    let landing: Landing | undefined;
+    // The view stays on screen while the rooms' words scroll past it; each screen of scrolling is one room. The
+    // walk eases in and out, and pauses at each room.
+    const walk = () => {
+      const view = canvas.current!.getBoundingClientRect();
+      const along = (view.top - section.current!.getBoundingClientRect().top) / view.height;
+      const room = Math.floor(Math.max(0, along));
+      const part = Math.min(1, Math.max(0, (along - room - 0.2) / 0.6));
+      landing?.walkTo(room + part * part * (3 - 2 * part));
+    };
+    const flat = () => {
+      setState('flat');
+      hideSplash();
+    };
+    import('../three/landing')
+      .then(({ createLanding }) => {
+        if (cancelled) return;
+        landing = createLanding(canvas.current!, {
+          modelUrl: (slug) => api.fileUrl(`/models/${slug}.glb`),
+          onProgress: showProgress,
+          onReady: () => {
+            setState('ready');
+            hideSplash();
+          },
+          onFail: flat,
+          onHover: (slug, isLamp, x, y) => {
+            setHover((now) => (now?.slug === slug ? now : slug ? { slug, isLamp } : null));
+            if (label.current) label.current.style.translate = `${x + 16}px ${y + 16}px`;
+          },
+          onPick: (slug, isLamp) => (isLamp ? switchLamp() : navigate(`/product/${slug}`)),
+        });
+        addEventListener('scroll', walk, { passive: true });
+        walk();
+      })
+      .catch(() => cancelled || flat());
+    return () => {
+      cancelled = true;
+      removeEventListener('scroll', walk);
+      landing?.dispose();
+    };
+  }, [navigate]);
 
   return (
-    <section className="rooms flat">
+    <section className={`rooms ${state}`} ref={section}>
       <div className="rooms-view" aria-hidden="true">
         <picture>
           <source media="(max-width: 700px)" srcSet={api.fileUrl(`/products/hero-tall-${lamp}.webp`)} />
           <img src={api.fileUrl(`/products/hero-wide-${lamp}.webp`)} alt="" fetchPriority="high" />
         </picture>
+        <canvas ref={canvas} />
       </div>
       <div className="room">
         <div className="bright">
@@ -72,9 +127,21 @@ function Rooms() {
               See {CATEGORY_NAMES[category].toLowerCase()}
             </Link>
           </div>
-          <Picture path={ROOM_WORDS[category].picture} />
+          {state === 'flat' && <Picture path={ROOM_WORDS[category].picture} />}
         </div>
       ))}
+      <p className="room-label" ref={label} hidden={!hovered}>
+        {hovered &&
+          (hover?.isLamp ? (
+            <>
+              Turn the lamp <b>{lampOn ? 'off' : 'on'}</b>
+            </>
+          ) : (
+            <>
+              {hovered.name} <b>{formatMoney(hovered.priceCents)}</b>
+            </>
+          ))}
+      </p>
     </section>
   );
 }
@@ -85,7 +152,7 @@ export function Home() {
   const { data: products, error } = useLoad(() => api.products(), []);
   return (
     <>
-      <Rooms />
+      <Rooms products={products} />
       <div className="title-row">
         <h2>Good places to start</h2>
         <Link to="/shop">See all</Link>

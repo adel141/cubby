@@ -3,9 +3,13 @@ import { Link } from 'react-router';
 import { formatMoney } from '../../../core/config';
 import type { Product } from '../../../core/types';
 import { useCart } from '../state/cart';
+import { CardModel } from './Model3D';
 import { Picture } from './Pieces';
 
-/** A product in a grid: its first colour in stock, the price, its colours, and a button that adds one to the cart. */
+/**
+ * A product in a grid: its first colour in stock, in 3D when it has a model, the price, its colours, and a button
+ * that adds one to the cart.
+ */
 export function ProductCard({ product }: { product: Product }) {
   const cart = useCart();
   const [added, setAdded] = useState(false);
@@ -18,6 +22,7 @@ export function ProductCard({ product }: { product: Product }) {
     <article className="card">
       <Link to={`/product/${product.slug}`} className="tile">
         <Picture path={shown.images[0]} />
+        {product.model && <CardModel path={product.model} colour={shown.name} />}
         {!inStock && <span className="flag">Sold out</span>}
       </Link>
       <div className="card-text">
