@@ -53,6 +53,7 @@ export function Layout() {
         <nav aria-label="Main">
           <NavLink to="/shop">Shop</NavLink>
           <NavLink to="/account">{user ? 'Your orders' : 'Sign in'}</NavLink>
+          {user?.role === 'admin' && <NavLink to="/admin">Admin</NavLink>}
         </nav>
         <form
           role="search"

@@ -74,22 +74,33 @@ export function Stepper({
   );
 }
 
-/** A button that asks once more before something that cannot be undone. */
+/**
+ * A button that asks once more before something that cannot be undone. In a list of such buttons, `about` names the
+ * thing each one acts on, for screen readers.
+ */
 export function ConfirmButton({
   label,
   confirm,
   onConfirm,
   disabled,
+  about,
 }: {
   label: string;
   confirm: string;
   onConfirm: () => void;
   disabled?: boolean;
+  about?: string;
 }) {
   const [asking, setAsking] = useState(false);
   if (!asking)
     return (
-      <button type="button" className="quiet" disabled={disabled} onClick={() => setAsking(true)}>
+      <button
+        type="button"
+        className="quiet"
+        aria-label={about ? `${label} ${about}` : undefined}
+        disabled={disabled}
+        onClick={() => setAsking(true)}
+      >
         {label}
       </button>
     );

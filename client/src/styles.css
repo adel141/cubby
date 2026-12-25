@@ -1779,8 +1779,9 @@ td:first-child {
   .rows.products li {
     grid-template-columns: 96px 1fr auto;
   }
+  /* At most 45% on the right, so a long detail such as an upload's address wraps instead of crushing the left. */
   .rows.events li {
-    grid-template-columns: 1fr auto;
+    grid-template-columns: 1fr fit-content(45%);
   }
   .admin .split {
     grid-template-columns: minmax(0, 1fr);

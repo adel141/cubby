@@ -12,7 +12,7 @@ before the next one starts. The design is in [UML.md](UML.md).
 | 5 | [Payments with bKash and Nagad](#5-payments-with-bkash-and-nagad) | Done |
 | 6 | [Shop pages](#6-shop-pages) | Done |
 | 7 | [3D views and the lamp](#7-3d-views-and-the-lamp) | To do |
-| 8 | [Admin area](#8-admin-area) | To do |
+| 8 | [Admin area](#8-admin-area) | Done |
 | 9 | [One-file demo and release checks](#9-one-file-demo-and-release-checks) | To do |
 
 ## 1. Groundwork
@@ -84,6 +84,9 @@ Dashboard with real numbers and charts with tables, orders with search and moves
 models, customers, shop settings, coupons, staff and security.
 
 Check: `npm run typecheck` and a walk through every admin page.
+
+Built before milestone 7, so until then the product editor shows the main picture where the 3D model will turn, and
+says when a product has a model.
 
 ## 9. One-file demo and release checks
 

@@ -35,7 +35,7 @@ import {
 // Every shop rule, again, for the demo, which has no server. server/Shop/ShopService.cs is the real shop:
 // change it first, then this to match.
 
-const PAGE_SIZE = 25;
+const PAGE_SIZE = Config.ordersPerPage;
 const MINUTE = 60_000;
 const DAY = 24 * 60 * MINUTE;
 /** After a day, the shop stops asking a provider about a payment, and a person looks at it instead. */

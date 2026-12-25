@@ -24,6 +24,8 @@ export const Config = {
   locale: 'en-IN',
   /** How long items are held for an online payment, from the last try. */
   paymentWindowMinutes: 30,
+  /** Orders on one page of the staff's order list. PageSize in server/Shop/ShopService.cs is the same. */
+  ordersPerPage: 25,
 } as const;
 
 const wholeTaka = new Intl.NumberFormat(Config.locale, {

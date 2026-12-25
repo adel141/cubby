@@ -17,6 +17,9 @@ export const SORT_NAMES: Record<Sort, string> = {
   name: 'Name',
 };
 
+/** A number with its word, such as 1 order or 3 orders. */
+export const counted = (count: number, one: string, many = `${one}s`) => `${count} ${count === 1 ? one : many}`;
+
 const when = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 
 /** A time from the server, in the shopper's own time zone. */

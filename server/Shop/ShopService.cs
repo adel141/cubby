@@ -14,6 +14,7 @@ public sealed class ShopService(
     TimeProvider clock,
     ILogger<ShopService> log)
 {
+    /// <summary>Orders on one page of the staff's order list. Config.ordersPerPage in core/config.ts is the same.</summary>
     private const int PageSize = 25;
 
     /// <summary>After a day, the shop stops asking a provider about a payment, and a person looks at it instead.</summary>

@@ -17,8 +17,9 @@ import { useTitle } from '../state/shop';
 /**
  * Signing in, or making an account. A new account always does the robot check; signing in asks for it only after wrong
  * passwords, and for the code from an authenticator app when the account has two-step sign-in. The server decides both.
+ * The staff area shows it too, with its own first line.
  */
-function SignIn() {
+export function SignIn({ intro = 'Sign in to see your orders.' }: { intro?: string }) {
   const { setUser } = useSession();
   const [making, setMaking] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -59,9 +60,7 @@ function SignIn() {
       >
         <h1>{making ? 'Make an account' : 'Sign in'}</h1>
         <p>
-          {making
-            ? 'An account keeps your orders in one place. You can also check out without one.'
-            : 'Sign in to see your orders.'}
+          {making ? 'An account keeps your orders in one place. You can also check out without one.' : intro}
         </p>
         {making && <Field label="Name">{(id) => <input id={id} name="name" autoComplete="name" required />}</Field>}
         <Field label="Email">
